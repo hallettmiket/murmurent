@@ -200,7 +200,7 @@ Experiments follow the lab project structure: `exp/<integer>_<slug>/` in the pro
 
 | Command | Effect |
 |---|---|
-| `murmurent experiment new --project <project> --name <slug>` | Scaffold `exp/<next-int>_<slug>/` with `README.md`, `run_all.py` skeleton, `notebook.md` template; create `$MURMURENT_DATA_ROOT/immutable/<project>/<exp>/` and `$MURMURENT_DATA_ROOT/append_only/<project>/<exp>/`; open `notebook.md` in Obsidian |
+| `murmurent experiment new --project <project> --name <slug> [--output-tier append_only\|modifiable]` | Scaffold `exp/<next-int>_<slug>/` with `README.md`, `run_all.py` skeleton, `notebook.md` template; create `$MURMURENT_DATA_ROOT/immutable/<project>/<exp>/` and the output folder in the chosen tier (`append_only/` by default, `modifiable/` for working data that may change; the repository's `.murmurent.yaml` may set `output_tier:` as its default); open `notebook.md` in Obsidian |
 | `murmurent experiment list [--project <project>]` | List experiments and their `status` |
 | `murmurent experiment status <project> <slug> --set <state>` | Update the `status` field on a notebook entry |
 | `murmurent experiment ingest <project> <slug> <source> [--instrument <t>] [--accept] [--dry-run]` | Classify files in `<source>` as raw vs derived (instrument profile + generic patterns), present for mandatory review, then copy: raw → `$MURMURENT_DATA_ROOT/immutable/<project>/<slug>/` (chmod a-w), derived → `.../append_only/<project>/<slug>/instrument_outputs/`. Compute SHA-256; update `immutable_data:`, `instrument_outputs:`, `checksums:` in `notebook.md`. |
@@ -344,6 +344,73 @@ The full workflow is in [Assembling a choreography](assembling_choreographies.md
 
 The full guide is [Running long jobs](run_launcher.md).
 
+### Funding search (the Prospector)
+
+The deterministic half of the [prospector](agents.md#prospector). Guide:
+[`prospect.md`](prospect.md).
+
+| Command | What it does |
+|---|---|
+| `murmurent prospect profile new <name> --who student\|postdoc\|early_pi\|pi --field "..." [--terms a,b] [--citizenship ...] [--horizon-months 12]` | Record who is asking; nothing leaves the machine. `show`, `list`. |
+| `murmurent prospect registry [--tier t] [--feeds]` | The funder registry (`docs/funders.md`) as data, with the institution's tier from the pack's `funding.yaml`. |
+| `murmurent prospect check [--tier t]` | One honest GET per listing page; flags entries whose Loads column no longer matches. Exit 1 when any does. |
+| `murmurent prospect internal-deadline <YYYY-MM-DD> [--kind tri_agency]` | The institution's internal deadline from the research office's rule, in working days over the pack's holidays; `Unknown` without a rule. |
+| `murmurent prospect feeds [--post] [--dry-run]` | Poll the funders' feeds and CIHR's ResearchNet table; report what is new since the last run; `--post` routes it like `murmurent project note`. |
+| `murmurent prospect report rows.yaml [--out dir] [--slug s]` | Render the agent's rows as a self-contained HTML page and a calendar file of the deadlines. |
+
+### The lookout
+
+Whether the [lookout](agents.md#lookout) runs in a repository, which job it
+does there, and the research profile a research run searches with. Guide:
+[`lookout.md`](lookout.md).
+
+| Command | What it does |
+|---|---|
+| `murmurent lookout status [path]` | `RUN <job>` or `STOP <job>: <reason>`, with why; exit 1 for STOP. Jobs: `dev` (murmurent_dev, which declares it in its `.murmurent.yaml`; on), `release` (a copy of the release; off), `research` (any other repository; off until turned on). |
+| `murmurent lookout on` / `off [path]` | Turn it on or off for this repository (`lookout:` in `.murmurent.yaml`). |
+| `murmurent config lookout [on\|off]` | Show, or turn on or off, for every repository on this computer; off wins. |
+| `murmurent lookout profile [path] [--template]` | List the research profile's goals and the searches a run may send, and what is wrong with it; exit 1 when it is not ready. `--template` prints a blank one. |
+| `murmurent lookout searches [path]` | The searches a research run may send, as `goal<TAB>search`, only from a ready, approved profile; nothing and exit 1 otherwise. The lookout searches with this output only. |
+| `murmurent lookout approve [path]` | In a terminal: shows every search, asks, then stamps your handle, the date and a fingerprint of the searches. Editing a search afterwards undoes the approval. |
+
+### Clusters
+
+Send work to a Slurm cluster and bring the results back. Guide:
+[`cluster.md`](cluster.md). Clusters are described in `policy/clusters.yaml`
+of the lab records repository (`templates/clusters.yaml` is an example).
+
+| Command | What it does |
+|---|---|
+| `murmurent cluster list` | The clusters the lab names, and whether you have recorded a login. |
+| `murmurent cluster add <cluster> --ssh-host <login>@<address>` | Record your own login for a cluster (in your `hosts.yaml`). |
+| `murmurent cluster test [--cluster c]` | Log in and check that you may charge the lab's account. |
+| `murmurent cluster policy [--cluster c]` | The cluster's settings: account, partitions, storage tiers, polling. |
+| `murmurent cluster submit [--name n] [--cores N] [--gpus N] [--memory 32G] [--time 2h] [--out dir] [--output-tier append_only\|modifiable] -- <command>` | Copy this folder to the cluster, run the command as a job, start a watcher. Results come back to the experiment's output folder in its tier. |
+| `murmurent cluster status [<id>]` | Where a job stands (asks the scheduler), or every cluster job. |
+| `murmurent cluster watch <id> [--once]` | Poll until the job ends; then copy results back and post to Slack. |
+| `murmurent cluster cancel <id>` | Ask the scheduler to stop a job. |
+| `murmurent cluster fetch <id> [--to dir]` | Copy a job's results and log back here (never overwrites). |
+| `murmurent cluster push <local> <remote>` | Copy a file or folder to the cluster; `{scratch}`, `{project}`, `{home}` work in the path. |
+| `murmurent cluster pull <remote> <local> [--overwrite]` | Copy from the cluster; `--overwrite` is refused under the governed data folders. |
+| `murmurent cluster usage [--cluster c]` | Your storage on each tier, with what each is for, and your jobs. |
+| `murmurent cluster scan [--days 30]` | For the PI: nodes, queue, use per member, idle members, fair share, group storage. Report only. |
+
+### Machines
+
+The machines you can reach, their load and their storage, in one table. Guide:
+[`machines.md`](machines.md). Machines are declared in `policy/machines.yaml`
+of the lab records repository (`templates/machines.yaml` is an example); a
+cluster is one kind of machine and keeps its facts in `policy/clusters.yaml`.
+
+| Command | What it does |
+|---|---|
+| `murmurent machines [--json] [--no-check]` | One row per declared machine: kind, your login or the setup hint, reachable or not, last checked. |
+| `murmurent machine add <name> --ssh-host <login>@<address>` | Record your own login for a machine (in your `hosts.yaml`). `murmurent cluster add` is the same. |
+| | A machine declared `via` another is probed from there; it needs that machine set up as well. |
+| `murmurent machines load [--json]` | Every set-up machine at once: cores busy of total, GPUs busy of total, jobs or sessions, who. |
+| `murmurent machines usage [--json]` | Every storage tier on every set-up machine: space and files used of quota, which tier is nearest its limit. |
+| `/murmurent-machines [load\|usage\|status]` | In a Claude Code session: run the matching command and show the table verbatim. |
+
 ### Papers and theses
 
 A paper as a queryable package, and a thesis composed of them; see
@@ -428,6 +495,9 @@ Note: `provision` is no longer a CLI command; it is a tool on the `inventory` MC
 | `murmurent push <project> --refined <exp>` | Recompute checksums in `$MURMURENT_DATA_ROOT/append_only/<project>/<exp>/`, update notebook `append_only_data` + `checksums`, push to personal branch |
 | `murmurent pull <project>` | Fetch latest |
 | `murmurent cite check <file>` | Look up every DOI, PMID and arXiv ID in a `.bib`, `.tex` or `.md` file. Reports any that do not exist, name a different paper from the one the bibliography claims, or have been retracted, and exits 1 if there are any. `--json` for agents |
+| `murmurent cite fetch <file> [--out ledger.md] [--email] [--resolver]` | For every DOI, PMID and arXiv ID, whether the paper can be read in full and where: Unpaywall, Europe PMC, PubMed Central, the bioRxiv or medRxiv preprint, the publisher's page (a bot check is `BLOCKED`, a paywall `ABSTRACT ONLY`), the library's link (`--resolver`, else `MURMURENT_LIBRARY_RESOLVER`, else the institution pack's `library.yaml`). Writes the reading ledger the bookworm reports from; always exits 0. `--json` for agents |
+| `murmurent integrity check <manuscript> [--journal NAME \| --issn ISSN]` | The detective's deterministic checks on a `.tex`, `.md`, `.txt`, `.bib` or `.pdf`: every citation through the registries, every data accession at its archive, the availability wording, leftover language-model phrases, the journal in DOAJ and `docs/journals.md`. Findings in four tiers, `PROVEN / SUSPECTED / NOTED / CLEAN`; exits 1 on a `PROVEN` one. `--json` for the detective. Guide: `docs/integrity.md` |
+| `murmurent integrity report <findings.json> [--out page.html] [--pdf-out copy.pdf]` | The manuscript's own text with every finding highlighted where it sits, as a self-contained HTML page; for a PDF, the same as highlight annotations in a copy of the PDF (needs PyMuPDF) |
 | `murmurent audit <target>` | Invoke `adversary` on a path or PR |
 | `murmurent publish <artefact> --to <oracle>` | Promote a finding to the group oracle |
 | `murmurent request-sea --to <member> --kind <skill\|experiment\|analysis> --description <...>` | File an SEA request on the group request board |

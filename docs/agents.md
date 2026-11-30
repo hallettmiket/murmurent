@@ -101,6 +101,7 @@ and with which it must open its reply.
 | Adversary | Methodological audit: validates design, checks for data leakage, demands cross-validation; checks written-up prediction models and marker studies against TRIPOD+AI, PROBAST+AI and REMARK | member | Pass / Questions / Reject |
 | Conscience | EDID and SGBA+ review of design, language, literature selection and presentation | member | OK / Flagged |
 | Lawyer | Patent landscape and freedom-to-operate assessment | member | Clear / Conflict / Unknown |
+| Detective | Research-integrity investigation of a manuscript's record: citations through the registries, data accessions at their archives, availability wording against the journal's policy, numbers traced to their source, leftover model text, figures through a named tool; four tiers, never above the evidence, never about a person | member | Clean / Suspected / Proven |
 | Security Guard | Scans diffs and outgoing data objects for credentials, protected health information and permission errors | member | Clear / Concerns / Blocked |
 | Judge | Combines contributions to one choreography on a shared key, shows disagreement, and computes a consensus only where the contributions share a metric | project | Presented / Split / Insufficient |
 | *Infrastructure and administration* | | | |
@@ -108,7 +109,98 @@ and with which it must open its reply.
 | Centre Millwright | Centre-wide reconciler: cross-group permissions, membership drift and shared-infrastructure differences | centre | Reconciled / Drift / BLOCKED |
 | Registrar | Registry of groups, cores and collaborations; the centre-level administrative view | centre | Recorded / Conflict / Skipped |
 | Clerk | Ask it anything about the institution: it reads the answer off the institution's own pages, names the page and the date, and remembers it in the institution pack; checks documents, computes working-day dates, walks procedures | `Correct / Fix / Unknown` |
+| Lookout | Reads the places where new agentic-AI techniques appear, on a schedule, and reports the few that would make murmurent better: why in plain words first, then `ADOPT` / `CONSIDER` / `WATCH`; installs nothing | centre | `Found N worth a look / Nothing new / Unknown` |
+| Prospector | Finds the funding opportunities a person may apply for, internal and external, reading each off the funder's own page: who may apply, what it pays, the deadlines, what the pre-application asks for, the link, the date read | member | `Found N open / None open / Unknown` |
 
+### Which model each agent runs on
+
+Each agent's file names its model in the `model:` line of its front matter,
+and that line wins over whatever the session is running on. The agents that
+judge, write or investigate (the adversary, blacksmith, clerk, conscience,
+detective, docent, judge, lawyer, lookout, oracle, prospector, scribe and teacher) say
+`inherit`: they run on the model you chose for the session, so a session on
+the strongest model gives them the strongest model, and a session you run on
+a cheaper one to save cost gives them that. The agents whose work is mostly
+lookups, scans and provisioning (the artist, bookworm, lab oracle, both
+millwrights, registrar and security guard) are pinned to `sonnet`. Claude
+Code has no rule of the form "the best model if available, else this one",
+so a heavy audit belongs in a session on the model you want it audited by.
+A lab that wants a different split edits the line, or forks the agent (see
+below) and sets its own.
+
+**The advisor.** Claude Code can pair a session with an **advisor**: a
+stronger model it consults on its own at decision points (before committing
+to an approach, when an error comes back, before declaring a task done), with
+the session itself running on a cheaper model the rest of the time. `/advisor`
+sets it once per machine; it is a session setting, not an agent one, and every
+agent inherits it when the agent's own model ranks at or below the advisor,
+which it always does for the split above. The recommended daily setup is a
+session on Opus with the strongest model the picker offers as the advisor
+(Mythos 5.2 where the centre has it). The agents that give a verdict (the
+adversary, conscience, detective, judge and lawyer) are told in their files to
+consult it before they commit to one, and the blacksmith when an error recurs
+or a result looks too good; the others leave it to the model's own judgement.
+Advisor calls bill at the advisor's rate, only when they happen, which is why
+this costs less than running the strong model throughout. No agent file names
+an effort level: an agent runs at the effort the session set for its model,
+and `/effort` raises it for one session when an audit warrants it.
+
+Which agent has been shown to work on which system (Claude Code, Antigravity,
+the institution's own model server), and the rule that no agent depends on a
+plugin, skill or connector from outside the commons, are in
+[Which agent works where](harnesses.md).
+
+
+### Which tools each agent may use
+
+Each agent's front matter lists the tools it needs under `required_tools:` and
+the tools it must not use under `denied_tools:`. Those two are murmurent's own
+fields: the registry (`murmurent agent list`) and the integrity audit read
+them, and a fork that drops a denial is flagged as a weakened guardrail.
+
+Claude Code does not read them. It reads only its own two fields, `tools:`
+(the full list the subagent gets, everything else withheld) and
+`disallowedTools:` (removed from whatever the subagent would otherwise
+inherit), spelt exactly so, and it ignores any field it does not recognise
+without saying so. Until November 2026 every denial in the commons was therefore
+on paper only: the detective, documented as unable to edit, could edit
+(found by the lookout reading the subagent reference, 2026-11-27).
+
+So every agent that denies a tool carries the denial twice, and the two lists
+must be the same:
+
+```yaml
+denied_tools:
+- Edit
+disallowedTools:
+- Edit
+```
+
+`tests/test_agents.py` refuses a commons agent where they differ, the registry
+refuses any agent file where they differ, and the dashboard writes both when a
+member builds or modifies an agent. An agent whose `denied_tools` is empty
+needs no `disallowedTools` line.
+
+`required_tools` is deliberately not mirrored as `tools`. In Claude Code
+`tools` is a ceiling: an agent given `tools: [Read, Bash]` loses every MCP
+connector (the Oracle, PubMed, the lab's data store), the Agent tool it uses
+to refer work to another agent, and whatever a harness adds. `required_tools`
+means the opposite, the least an agent needs, and so stays a murmurent-only
+field. The conscience is the one agent that sets `tools:` as well; where an
+agent does, the test requires it to equal its `required_tools`.
+
+To check that a machine's installed agents carry every denial, from the
+murmurent repository:
+
+```bash
+grep -L disallowedTools $(grep -l '^denied_tools:$' agents/*.md)
+```
+
+prints the files that deny something without telling Claude Code; it should
+print nothing. `claude --debug` then lists, in
+`~/.claude/debug/<session-id>.txt`, any front matter field Claude Code did not
+recognise; `required_tools` and `denied_tools` appear there by design and are
+harmless, `disallowedTools` must not.
 
 ## Who hands work to whom
 
@@ -117,9 +209,11 @@ replies once. So when an agent needs another, it does not call it: it names
 the other agent in a hand-off line of its reply, and the session dispatches
 that agent next. The figure draws every such hand-off as it is written in
 the agents' own files. A solid arrow is a piece of work handed on; a dashed
-arrow is a review or a check. The one agent that dispatches another itself
-is the adversary, which refers IP-bearing work to the lawyer automatically
-mid-audit and folds the verdict into its own.
+arrow is a review or a check. Two agents dispatch another themselves: the
+adversary, which refers IP-bearing work to the lawyer automatically
+mid-audit and folds the verdict into its own, and the detective, which
+refers the passages it cannot judge to the adversary once and folds that
+verdict in.
 
 ![Which agent hands work to which, grouped as research and production, memory, review and adjudication, and infrastructure and administration](diagrams/agent_handoffs.svg)
 
@@ -239,6 +333,51 @@ murmurent cite check main-article.tex   # exits with an error if any reference f
 It cannot tell whether a real paper supports the sentence that cites it. For a
 `.md` file it prints each paper's real title beside the line that cites it, so
 you can compare them.
+
+### Papers it cannot read in full
+
+Before it reports that a paper could not be opened, the Bookworm runs
+**`murmurent cite fetch <file>`**, which tries the legitimate routes for every
+identifier in order (Unpaywall, Europe PMC and PubMed Central, the bioRxiv or
+medRxiv preprint of a published paper, the publisher's page, the library's
+link resolver) and writes a reading
+ledger: one row per paper with every route's answer, the open copy when there
+is one, and the next step for a person. It tells a bot check (`BLOCKED`, which
+a person can open in a browser) from a paywall (`ABSTRACT ONLY`, which goes to
+the library or the author), and it names a missing identifier (`NOT FOUND`).
+The reply counts by status and names the ledger; it never gives a bare number.
+Unpaywall wants a contact address: set `UNPAYWALL_EMAIL`, or pass `--email`.
+The library's link is recorded once for everyone in the institution pack's
+`library.yaml` (see [the institution pack](institution_pack.md)); `--resolver`
+or `MURMURENT_LIBRARY_RESOLVER` overrides it on one machine, and the ledger
+says which was used.
+
+```bash
+murmurent cite fetch reading_list.md --out outputs/bookworm/reading_ledger_dcis_2026-11-23.md
+```
+
+### Reviewing a field: `deep-research`, then the Bookworm
+
+A single lookup is the Bookworm's alone. A review of a whole field is many
+threads at once, and the Bookworm, one agent fetching one page after another,
+returns a reading list rather than a review. For that the main session runs
+Anthropic's `deep-research` skill: it splits the question into topics, sends
+several researchers out in parallel, and has one writer turn their notes into
+a narrative report. The skill is Anthropic's and synced to a member's own
+account, so murmurent names it rather than ships it; install it from the
+skills catalogue in the Claude app.
+
+The skill's own standard is a web address beside every claim, which is weaker
+than the Bookworm's, and its researchers search the open web where invented
+statistics rank well. So the session gives the researchers the field's
+databases as sources and the rule that every paper carries its DOI or PMID
+and every number its study, and when the report lands it dispatches the
+Bookworm on the file. The Bookworm runs `murmurent cite check` on it, reads
+each cited sentence against the real title, follows each number to its study,
+and labels every citation as in the table above. Only then does the report
+reach the member or the Oracle. Each researcher's search queries leave the
+machine, so an unpublished hypothesis is phrased as its field, not its
+finding, before the review starts.
 
 **Verdict vocabulary:** `Found N sources — <one-line summary>`
 
@@ -711,6 +850,102 @@ codes and letterhead; **compute** a date in working days that never lands on
 a holiday; **walk** a procedure to its next steps with their forms. The
 Docent asks the Clerk for the institution-specific paperwork. Everything
 about the pack: [`docs/institution_pack.md`](institution_pack.md).
+
+## Prospector
+
+Tell the Prospector who is asking (a student, a postdoc, a PI), the field and
+the condition or subject, citizenship if it matters, and how far ahead to
+look, or point it at a scholarship application, a grant or a website to take
+those from. It returns the funding opportunities that person may apply for,
+each read today off the funder's own page: who may apply and why this person
+qualifies, what it pays, the registration or letter-of-intent date and what
+that asks for, the full deadline, the institution's internal deadline from the
+research office's rule, the link and the date read. What it could not read is
+`UNRESOLVED`, never guessed; what it searched and did not find is listed, so
+an empty result still says something.
+
+It starts from the **funder registry** ([`docs/funders.md`](funders.md)), the
+agencies people here apply to most, in tiers: the institution's own
+competitions (from the institution pack), the province, the country, the
+disease or field, the world. The registry holds the common ones; the
+disease-specific and the international it searches for per request, and
+proposes to the bookworm, who keeps the registry. On request it writes the
+report as a self-contained HTML page and the deadlines as a calendar file
+under `./outputs/prospector/`.
+
+It stops at the gate. The scribe writes the application; the clerk walks the
+institution's paperwork. A query carries the profile's public terms and never
+a sentence of a document or a person's name.
+
+## Lookout
+
+The Lookout keeps murmurent current. Twice a week, as a routine, or whenever
+you ask it a question, it reads murmurent's own files first, then its own
+earlier reports, then every page on the **watch list** ([`docs/watch.md`](watch.md)):
+the Claude Code changelog and the Agent SDK, Anthropic's engineering notes,
+the Antigravity and Codex changelogs, the MCP specification, arXiv by fixed
+queries, the community lists, and named YouTube channels by their transcripts
+(`scripts/lookout_videos.py`), with each channel's yield kept on the list so the
+worthwhile ones are learned over time.
+It judges each item by one question, which agent gains and how, with
+life-science-specific items first and general ones only when it can name
+the agent, rule or hook that would gain, and reports at most ten, each
+leading with why it is suggested, in plain words, then `ADOPT`, `CONSIDER` or
+`WATCH` and the effort to build it, and only then what it is, the murmurent
+file it would touch, the link and the date read. An empty run lists what it
+read, so silence is never ambiguous.
+
+As the routine, each report is a GitHub issue labelled `lookout`, which is
+also its memory: nothing is reported twice. It installs nothing and edits
+nothing; the PI decides, the blacksmith builds, the bookworm keeps the watch
+list, and an `ADOPT` that touches hooks, secrets or patient data names the
+security guard as its first reviewer. A query carries public terms and never
+the centre's name or a file path. The routine, the issue format and the
+by-hand questions: [`docs/lookout.md`](lookout.md).
+
+In a research repository it has a second job, off until a member turns it on
+(`murmurent lookout on`): it watches the literature for that project's goals.
+Its searches come only from the repository's `lookout_profile.md`, at most five
+goals with at most four searches each, which it drafts and a person edits and
+approves (`murmurent lookout approve`), because a search leaves the computer and
+a project's aims are often unpublished. It searches Europe PMC for what appeared
+since its last report, reads every abstract, checks each DOI, and reports at
+most ten papers as `READ`, `CONSIDER` or `WATCH`, each with the goal it serves.
+`murmurent config lookout off` turns it off on a computer, whatever the
+repositories say. Guide: [In a research project](lookout.md#in-a-research-project).
+
+## Detective
+
+Point the Detective at a manuscript, yours or one you are reviewing, and say
+whose it is, where it stands (draft, under review at which journal,
+published) and which model is reading it. It investigates the **record** the
+paper rests on, not the science: whether every cited paper exists, is the
+paper the bibliography claims and says what the sentence says; whether every
+data accession exists at its archive and is public; whether the availability
+statement meets the journal's own policy, read from the journal's page;
+whether the numbers behind the central claims trace to their source; whether
+a passage was generated and never read back; and, when an image tool is
+available, whether a figure panel is reused. It reports in four tiers and
+never above the evidence: `PROVEN` only where a registry's own answer is the
+proof and is quoted, `SUSPECTED` with what would settle it, `NOTED` for a
+fact with no verdict, `CLEAN` for what was checked and held. It never names
+intent or a person; every finding is about the manuscript.
+
+The parts that need no judgement are one command, `murmurent integrity check`
+([`docs/integrity.md`](integrity.md)): citations, accessions, availability
+wording, leftover phrases, the journal in DOAJ and the **journal registry**
+([`docs/journals.md`](journals.md), which the bookworm keeps and holds facts
+with dates, never the word predatory). The detective adds the reading, refers
+what it cannot judge to the adversary once, and renders the manuscript's own
+text with every finding highlighted where it sits, as an HTML page and, for a
+PDF, as highlights in a copy of the PDF, under `./outputs/detective/`.
+
+It is gated. A manuscript under review is confidential, and many journals
+forbid giving one to an AI tool; the detective reads the journal's reviewer
+policy first, quotes it, and stops if it forbids. Nothing of the text leaves
+the machine: only identifiers and the journal's name go to the registries.
+It uses no AI-text detector, never calls a figure duplicated on its own eye,
+never grades, and never writes to an editor.
 
 ## Where to go next
 

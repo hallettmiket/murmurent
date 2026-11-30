@@ -12,7 +12,7 @@ locations that share the same name. ``<repos>`` below is this machine's
 | ``$MURMURENT_DATA_ROOT/immutable/<project>/`` | original source inputs (read-only) |
 | ``$MURMURENT_DATA_ROOT/append_only/<project>/`` | analysis outputs (append-only) |
 
-The lab's GitHub org (``hallettmiket`` by default) hosts a private
+The lab's GitHub owner (from the centre registry) hosts a private
 repo with the same name. Working clones are git-aware; the
 immutable/append_only dirs are filesystem-only (no git). (The legacy
 names ``raw/``/``refined/`` and ``MURMURENT_LAB_VM_ROOT`` remain
@@ -95,6 +95,13 @@ mirrors the code repository's ``exp/``:
 
 That way the relationship between code and its data is one
 ``cd`` away.
+
+An experiment whose output is working data that changes on every run (a
+large build, say) sets ``output_tier: modifiable`` in its ``notebook.md``,
+or the repository sets it for all of its experiments in ``.murmurent.yaml``,
+and the same path sits under ``modifiable/`` instead, where code may
+overwrite its own files. ``append_only`` stays the default and the place for
+anything a paper will rest on. See ``rules/data-storage.md``.
 
 ## Sub-experiments / output kinds
 

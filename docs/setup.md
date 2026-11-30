@@ -64,7 +64,7 @@ Each step, in order:
    same paths are preserved.
 4. **Register the hooks and MCP servers** with `murmurent install
    --hooks`, which merges the Murmurent hooks (`raw_guard`,
-   `protected_paths`, `phi_check`, audit, and agent reporter) and the MCP
+   `protected_paths`, `data_root_guard`, `phi_check`, audit, and agent reporter) and the MCP
    servers (`murmurent-inventory`, `murmurent-oracle`) into
    `~/.claude/settings.json`. The command is idempotent and preserves
    existing entries.
@@ -84,6 +84,21 @@ ls -la ~/.claude/rules/    # symlinks into ~/repos/murmurent/rules/
 grep murmurent-oracle ~/.claude/settings.json   # MCP server registered
 murmurent --version
 ```
+
+### Choosing the model and the advisor
+
+Two settings decide which model does the work, both per machine, both saved
+in `~/.claude/settings.json` by Claude Code itself:
+
+- `/model` picks the model the session runs on. Most agents say `model:
+  inherit` and follow it; the lookup agents are pinned to `sonnet`. Which is
+  which, and why: [the agents page](agents.md#which-model-each-agent-runs-on).
+- `/advisor` picks a stronger model the session consults at decision points,
+  which every agent inherits. The recommended setup is Opus for the session
+  and the strongest model the picker offers as the advisor (Mythos 5.2 where
+  the centre has it). The transcript shows an `Advising` line when it is
+  consulted; if none ever appears, the pairing was refused and the session is
+  running without it.
 
 ### The dashboard icon
 

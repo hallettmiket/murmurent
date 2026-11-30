@@ -291,6 +291,28 @@ def config_speak_language(code: str | None, voice: str, list_: bool) -> None:
     click.echo("Restart Claude Code for agents already running to pick it up.")
 
 
+@config_group.command("lookout",
+                      help="Show, or turn on or off, the lookout for every repository on "
+                           "this computer. Off wins over any repository's own setting. "
+                           "Stored in ~/.murmurent/machine.yaml.")
+@click.argument("state", required=False, type=click.Choice(["on", "off"]))
+def config_lookout(state: str | None) -> None:
+    from .core import lookout as _lk
+
+    if not state:
+        current = _lk.machine_setting()
+        click.echo({True: "on", False: "off"}.get(current,
+                   "not set (each repository decides: on in murmurent_dev, "
+                   "off in research repositories until turned on)"))
+        return
+    path = _lk.set_machine_setting(state == "on")
+    if state == "off":
+        click.echo(f"The lookout is off for every repository on this computer ({path}).")
+    else:
+        click.echo(f"The machine-wide switch is on ({path}); each repository's own "
+                   "setting decides (murmurent lookout status).")
+
+
 @cli.command("setup", help="Wire the murmurent commons (agents, rules, skills) into ~/.claude/.")
 def setup_command() -> None:
     raise SystemExit(setup_cmd.cmd_setup())
@@ -1515,8 +1537,19 @@ def experiment_group() -> None:
     default="not_started",
     type=click.Choice(["not_started", "examined", "concluded"]),
 )
-def experiment_new(project_name: str, exp_name: str, status: str, analysis_status: str) -> None:
-    experiment_cmd.cmd_new(project_name, exp_name, status=status, analysis_status=analysis_status)
+@click.option(
+    "--output-tier",
+    "output_tier",
+    default=None,
+    type=click.Choice(["append_only", "modifiable"]),
+    help="Where the experiment's code writes its output: append_only (never overwritten) "
+         "or modifiable (working data that may change). Default: the repository's "
+         "output_tier in .murmurent.yaml, else append_only.",
+)
+def experiment_new(project_name: str, exp_name: str, status: str, analysis_status: str,
+                   output_tier: str | None) -> None:
+    experiment_cmd.cmd_new(project_name, exp_name, status=status, analysis_status=analysis_status,
+                           output_tier=output_tier or "")
 
 
 @experiment_group.command("list", help="List experiments and their statuses.")
@@ -2014,6 +2047,64 @@ def cite_check_cmd(path: str, as_json: bool) -> None:
     from .commands import cite_cmd as _cite
 
     _cite.cmd_check(path, as_json=as_json)
+
+
+@cite_group.command(
+    "fetch",
+    help="For every DOI, PMID and arXiv ID in a file, find whether the paper can be read "
+         "in full and where: Unpaywall, Europe PMC, PubMed Central, bioRxiv and medRxiv, "
+         "the publisher's page, the library's link. Writes a reading ledger that says, "
+         "paper by paper, what was tried, where a copy is, and what a person does next.")
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--out", type=click.Path(dir_okay=False),
+              help="Write the ledger here instead of printing it (outputs/bookworm/... by convention).")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output, for agents.")
+@click.option("--email", help="Contact address for Unpaywall (else UNPAYWALL_EMAIL; without one "
+                              "Unpaywall is not asked).")
+@click.option("--resolver", help="The library's link-resolver template with {doi} "
+                                 "(else MURMURENT_LIBRARY_RESOLVER, else library.yaml in "
+                                 "the institution pack).")
+def cite_fetch_cmd(path: str, out: str | None, as_json: bool, email: str | None,
+                   resolver: str | None) -> None:
+    from .commands import cite_cmd as _cite
+
+    _cite.cmd_fetch(path, out=out, as_json=as_json, email=email, resolver=resolver)
+
+
+@cli.group("integrity", help="The detective's deterministic checks on a manuscript.")
+def integrity_group() -> None:
+    """Citations, data accessions, availability wording, leftover model text, the journal."""
+
+
+@integrity_group.command(
+    "check",
+    help="Check a manuscript (.tex, .md, .txt, .bib or .pdf): every citation through the registries, "
+         "every data accession at its archive, the data-availability wording, leftover language-model "
+         "phrases, and the journal in DOAJ and the journal registry. Findings in four tiers, PROVEN / "
+         "SUSPECTED / NOTED / CLEAN; exits 1 if any is PROVEN.")
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--journal", default="", help="The journal's name, for the DOAJ and registry lookup.")
+@click.option("--issn", default="", help="The journal's ISSN, which beats the name.")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output, for the detective and for `report`.")
+def integrity_check_cmd(path: str, journal: str, issn: str, as_json: bool) -> None:
+    from .commands import integrity_cmd as _ic
+
+    _ic.cmd_check(path, journal=journal, issn=issn, as_json=as_json)
+
+
+@integrity_group.command(
+    "report",
+    help="From the JSON that `check --json` printed, write the manuscript's text with every finding "
+         "highlighted where it sits as a self-contained HTML page, and, for a PDF manuscript with "
+         "--pdf-out, the same highlights written into a copy of the PDF (needs PyMuPDF).")
+@click.argument("findings_json", type=click.Path(exists=True, dir_okay=False))
+@click.option("--out", default="", help="The HTML file to write (default: beside the manuscript, .integrity.html).")
+@click.option("--pdf-out", default="", help="Also write an annotated copy of the PDF here.")
+@click.option("--title", default="", help="The page's title.")
+def integrity_report_cmd(findings_json: str, out: str, pdf_out: str, title: str) -> None:
+    from .commands import integrity_cmd as _ic
+
+    _ic.cmd_report(findings_json, out=out, pdf_out=pdf_out, title=title)
 
 
 @cli.command("publish", help="Promote a finding to the group oracle.")
@@ -3025,6 +3116,10 @@ cli.add_command(_thesis_group)
 cli.add_command(_notebook_group)
 from .commands.institution_cmd import institution_group as _institution_group
 cli.add_command(_institution_group)
+from .commands.prospect_cmd import prospect_group as _prospect_group  # noqa: E402
+cli.add_command(_prospect_group)
+from .commands.lookout_cmd import lookout_group as _lookout_group  # noqa: E402
+cli.add_command(_lookout_group)
 from .commands.prompt_cmd import prompt_group as _prompt_group
 cli.add_command(_prompt_group)
 cli.add_command(_centre_init_cmd)
@@ -3080,6 +3175,16 @@ cli.add_command(_space_group)
 from .commands.etiquette_cmd import etiquette_group as _etiquette_group
 cli.add_command(_etiquette_group)
 
+# Clusters: send work to a Slurm cluster, watch it, bring results back, report use.
+from .commands.cluster_cmd import cluster_group as _cluster_group
+cli.add_command(_cluster_group)
+
 
 if __name__ == "__main__":  # pragma: no cover
     cli()
+
+# Machines: the machines a person can reach, their load and storage, in one table.
+# `murmurent machine add` is the same group under its singular name.
+from .commands.machines_cmd import machines_group as _machines_group
+cli.add_command(_machines_group)
+cli.add_command(_machines_group, name="machine")

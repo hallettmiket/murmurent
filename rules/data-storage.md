@@ -16,6 +16,26 @@ guardrails, not a security perimeter, and the trees are writable on disk.
   ``<repos>/<project>/exp/<experiment>/`` (``<repos>`` is this machine's
   repositories folder; ``murmurent config repos-root`` prints it) so the relationship between code
   and its data is obvious.
+- **``modifiable/<project>/<experiment>/``**: the same, for an experiment that
+  chose it as its **output tier** (below). Code may overwrite and delete its
+  own earlier output there. No hook watches it.
+
+## The output tier: append_only or modifiable
+
+An experiment's output goes to ``append_only`` unless it says otherwise. A
+big build that rewrites its intermediate files on every run should say
+otherwise, or the folder grows with every attempt and the server pays for
+all of them. The choice is one line, read by ``murmurent experiment new``,
+``murmurent cluster submit`` and every agent that writes output:
+
+- ``output_tier: modifiable`` in the experiment's ``notebook.md`` front matter
+  (``murmurent experiment new --output-tier modifiable`` writes it);
+- else ``output_tier: modifiable`` at the top of the repository's
+  ``.murmurent.yaml``, the default for every experiment of that repository;
+- else ``append_only``.
+
+Only those two values are accepted. A result a paper or the lab will rely on
+is copied into ``append_only`` when the build is done, versioned as below.
 
 ## The lab folder protocol
 
@@ -78,6 +98,35 @@ these operations **when they are attempted through a Claude Code tool call**:
   via [`protected_paths`](../src/murmurent/hooks/protected_paths.py). New
   files are allowed (it is append-only); the hook only blocks operations
   that mutate something that already exists there.
+- **The rest of the data root**, via
+  [`data_root_guard`](../src/murmurent/hooks/data_root_guard.py). Under
+  ``modifiable/`` anything goes. Under ``mothballed/`` a new file may be
+  placed, and nothing already there is changed or deleted (rule 1 of the
+  folder protocol). Everywhere else under
+  the root (``release/``, ``cottage/``, ``tools/``, ``db/``, a folder the
+  protocol does not name, a loose file at the top): a new file is written
+  without asking, an overwrite of an existing file is refused, and a delete
+  or a move out **asks the member first**, as a Claude Code permission
+  prompt that states the path and the reason.
+
+The three hooks together make the tree read as its names say: nothing in
+``immutable/``, additions only in ``append_only/``, anything in
+``modifiable/``, additions only in ``mothballed/`` too, and elsewhere new files freely,
+overwrites never, deletes only with a person's say-so. With no data root set
+in the environment the third hook guards nothing rather than guessing.
+
+**A session on another machine.** The three hooks also judge a Bash command
+that reaches a declared server's data root from elsewhere: an ``ssh <server>
+'...'`` whose remote command touches that root, or an ``rsync`` or ``scp``
+whose source or destination is ``<server>:<path>`` under it. The server's
+data root comes from the lab's ``policy/machines.yaml`` (its ``data_root``
+line), the ssh alias from your ``~/.murmurent/hosts.yaml``, and a machine
+with no lab records can declare one with
+``MURMURENT_REMOTE_DATA_ROOTS=host=/root``. Whether a file already exists
+there is asked of the server over ssh; a server that does not answer counts
+as holding the file, so an overwrite is refused rather than let through. A
+job that runs on the server outside any session, a Slurm script say, is
+beyond every hook; only file permissions on the server reach it.
 
 ### What the hooks do and do not do
 
@@ -96,6 +145,27 @@ protected:
 3. **It is inert outside a session.** A plain shell, a cron job, a batch
    script, an editor: none of them go through the hook. It only sees tool
    calls made inside Claude Code.
+4. **A guard that breaks refuses the call.** ``murmurent install --hooks``
+   writes the three guards with ``"onFailure": "block"``, a Claude Code
+   setting (version 2.1.295 or later) that decides what happens when a hook
+   cannot run at all: the Python is missing, the hook crashes, it times out,
+   or it prints something Claude Code cannot read. With the setting, the
+   tool call is refused, as if the guard had said no, and the session shows
+   the error; without it Claude Code would let the call through. So a
+   broken guard stops writes near the data root until the guard is fixed
+   (re-run ``murmurent install --hooks`` or ``murmurent doctor``), and never
+   silently stops guarding. Only the three guards are written this way. The
+   logging, context and verdict hooks keep the default, so a failure in one
+   of them never blocks a member's work. An older Claude Code ignores the
+   field and behaves as before.
+5. **They are checked on Claude Code only.** The guards are Claude Code
+   hooks. On Antigravity, the second system murmurent runs on, no one has yet
+   recorded whether they run at all, and from version 2.36.0 Antigravity's
+   auto mode saves edits in other repositories, and new files outside the
+   open project, without asking. Until the trial in
+   [Which agent works where](../docs/harnesses.md#do-the-data-guards-hold-on-antigravity)
+   is recorded, do not use Antigravity's auto mode where the data root can
+   be reached.
 
 So the honest description is a **discipline that murmurent enforces on its
 agents**, and one that a member can uphold or bypass at will. Treat it as
