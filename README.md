@@ -26,8 +26,15 @@ helps.
 **📖 [Read the documentation](https://mikehallett.science/murmurent/)**: getting
 started, joining a lab, projects, the agents, and every command.
 
-You need a Mac or Linux computer with
+You need a Mac, a Linux computer or a Windows PC, with
 [Claude Code](https://claude.com/claude-code) installed and signed in.
+
+**On a Windows PC**, Murmurent runs inside WSL (Windows Subsystem for Linux,
+a copy of Ubuntu that runs inside Windows), not in Windows itself. Open
+PowerShell as administrator, run `wsl --install`, restart, then open the
+Ubuntu app it added. Install Claude Code there, and run every command below
+in that Ubuntu window.
+[The setup guide](https://mikehallett.science/murmurent/setup/) has the details.
 
 ## 1. Install
 
@@ -49,7 +56,9 @@ murmurent doctor
 command that fixes it.
 
 You also get a **Murmurent Dashboard** icon: in Applications on a Mac, in
-the applications menu on Linux.
+the applications menu on Linux. On Windows there is no icon yet: type
+`murmurent dashboard` in the Ubuntu window and open the address it prints in
+your Windows browser.
 
 ## 2. Say who you are
 
@@ -145,6 +154,7 @@ use it through Claude Code.
 **News**, newest first (releases and new capabilities; the full record is the
 [changelog](https://github.com/hallettmiket/murmurent/blob/main/CHANGELOG.md)):
 
+- **2026-12-08**: Release 2026.12.0, a lookout and a literature watch for every repository. The lookout now works in any repository and the Bookworm watches the literature for a repository's goals; both are on unless turned off, wait until a person approves what they may read, and show their reports on the dashboard. [More](https://github.com/hallettmiket/murmurent/blob/main/CHANGELOG.md).
 - **2026-11-07**: One short movie per agent. Sixteen two-minute movies, one per commons agent, each with a real run, at the videos page. [More](https://mikehallett.science/assets/videos/).
 - **2026-11-07**: Paper packages, thesis packages and the docent. A paper or a thesis becomes a package an examiner can question in Claude Code; the docent answers with locations and logs every question. Six-minute video. [More](https://mikehallett.science/assets/videos/murmurent_thesis_package.html).
 - **2026-11-02**: Release 2026.11.0, repositories and projects settled. A repository may belong to several projects, membership grants access on every one, readiness travels with the clone, and a collaborator from another lab can finish joining from the message they receive. [More](https://github.com/hallettmiket/murmurent/blob/main/CHANGELOG.md).
