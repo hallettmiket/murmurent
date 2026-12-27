@@ -12,7 +12,7 @@ It does one job, the same everywhere. It reads the repository first, then
 its own earlier reports, then the pages, video channels and searches on the
 repository's **watch list**, and reports at most ten items, best first. Each
 item leads with **why it is suggested, in plain words**, then a label:
-`ADOPT` (a clear gain; the PI decides, the blacksmith builds), `CONSIDER`
+`ADOPT` (a clear gain; the PI decides, the main session builds it and the inspector checks it), `CONSIDER`
 (needs a trial or a decision first) or `WATCH` (worth knowing, not ready).
 Then come the effort to build it, what it is, the file it would touch, the
 link and the date read.
@@ -108,16 +108,35 @@ instruction, and to follow links only to a short list of sites.
 ## The report
 
 By hand, the report is the reply in your session. On a timer, each report
-is one GitHub issue in the repository it was run in, labelled `lookout` and
-titled `Lookout: <date>: <one line>`. Its body is a short index table (item,
+is filed with `murmurent lookout report post` and titled `Lookout: <date>: <one
+line>`. In murmurent's own repository it is a GitHub **discussion** in the
+**Lookout** category; in a repository without that category it is an issue
+labelled `lookout`. A report is a list of things worth a look, not a piece of
+work, which is why it lives in Discussions: whoever decides to act on an
+item uses GitHub's "Create issue from discussion", so the issue list holds
+only work someone has taken on. Its body is a short index table (item,
 label, effort, source), then one block per item giving the why, what it is,
 where it would go and the link, then what was read and set aside. A one-line
-Slack note through `murmurent project note` names it. The issues are the
-lookout's memory: it reads the last few before it searches, so nothing is
-reported twice. Close an issue when its items are decided; the lookout reads
-closed issues too.
+Slack note through `murmurent project note` names it. The reports are the
+lookout's memory: it reads the last few before it searches (discussions and
+older issues alike), so nothing is reported twice.
 
-The label is created once in each repository; the command is in
+**Where the reports go, set up once.** GitHub has no command for making a
+discussion category, so a maintainer does it by hand: turn Discussions on
+(the repository's Settings, General, Features), then on the Discussions page
+add a category named **Lookout**, format **Announcement** (only maintainers
+and the scheduled run can start a discussion in it; anyone can comment).
+`murmurent lookout report where` says which the next report will
+be. One case is neither: a discussion can only be created through GraphQL,
+one of GitHub's two programming interfaces, and a Claude Code cloud session,
+where the scheduled run happens, is not allowed to use it. There the command
+files the report as an issue labelled `lookout` and says so, and reads the
+earlier reports through the other interface. Run `murmurent lookout report
+move-issues` from your own computer to turn that issue into a discussion. Older reports filed as issues move across with `murmurent
+lookout report move-issues` (`--dry-run` first): each becomes a
+discussion with its comments and a link back, and the issue is closed with
+the new address. Without the category the label is used instead; the
+command that creates it is in
 [Running the watches on a timer](watch_timers.md#on-your-own-computer).
 
 A paper the lookout comes across is named in one line for the Bookworm's
@@ -223,7 +242,7 @@ and there is no `lookout_watch.md` here. It reads murmurent's own files
 first, then its own earlier reports, then every page on that list, then a
 fixed set of searches, and reports at most ten items, best first. Each item leads with
 **why it is suggested, in plain words** a researcher can follow, then one of
-three labels: `ADOPT` (a clear gain, the PI decides, the blacksmith builds),
+three labels: `ADOPT` (a clear gain, the PI decides, the main session builds it and the inspector checks it),
 `CONSIDER` (needs a trial or a scope decision first) or `WATCH` (worth
 knowing, not ready), then the **effort to build it** (`small`, `medium` or
 `large`: the blacksmith's work, not the item's importance). The technical

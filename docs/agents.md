@@ -9,21 +9,22 @@ and are symlinked into `~/.claude/agents/` by `scripts/setup.sh`. They
 fall into three categories:
 
 **▶ Each agent has a two-minute video**: what it does, what it will not do, one real run,
-and how to use it through Claude Code. All seventeen are at
+and how to use it through Claude Code. All twenty-one are at
 [mikehallett.science/assets/videos](https://mikehallett.science/assets/videos/).
 
 - **Member** — the per-member/per-lab science toolkit (Oracle, Lab
-  Oracle, Bookworm, Blacksmith, Adversary, Artist, Teacher, Scribe,
-  Conscience, Lawyer, Millwright, Security Guard).
+  Oracle, Bookworm, Blacksmith, Inspector, Adversary, Detective, Artist,
+  Teacher, Scribe, Docent, Conscience, Lawyer, Prospector, Clerk, Millwright,
+  Security Guard, Lookout).
 - **Administrative** — centre-level singletons that act above any single
   lab (`registrar`, `centre_millwright`; a centre security guard will
   join them).
-- **Choreography-support** — agents that specifically support building
-  compositional choreographies (`judge`, plus data-shaping / filtering /
-  chaining agents to come).
+- **Question support**: agents that combine the contributions to a
+  project's question (`judge`, plus data-shaping / filtering / chaining
+  agents to come).
 
 Alongside the commons, a member can create **personal agents** for their
-own work — for a bespoke step in a choreography, or just for day-to-day
+own work — for a bespoke step in a project, or just for day-to-day
 computing. Create one with `murmurent agent new <name>` (or the dashboard
 Agents panel's **+ new**); it is written to your personal vault under
 `agents/`, so `murmurent vault sync` backs it up to your GitHub, and it is
@@ -89,28 +90,29 @@ and with which it must open its reply.
 | Agent | What it does | Scope | Verdict |
 |---|---|---|---|
 | *Research and production* | | | |
-| Blacksmith | Data handling, feature engineering, statistical modelling and evaluation; tailored per group to local tools and protocols | member | Done / Partial / Failed |
+| Blacksmith | Answers questions with data: statistics, models, sequencing and single-cell pipelines, apps to explore a result, in Python or R; plans a pipeline first and waits for approval | member | Done / Partial / Failed |
 | Bookworm | Literature search and biomedical-database queries; annotates results with published knowledge | member | Found *n* sources |
 | Artist | Figures, plots and presentation material for publication and communication | member | Rendered / Skipped / Failed |
 | Teacher | Explains methods, papers and decisions for a technically competent, adjacent-field audience | member | Explained / Gap |
 | Scribe | Writes and revises manuscript text in the PI's own scientific register, from a guide built on the PI's edits | member | Revised / Drafted / Gap |
 | Docent | Guide to a paper or thesis package: answers a reader's or examiner's questions about the work with a location for each, says what the work does not address, and walks the author through building the package | member | Located / Absent / Incomplete |
 | *Memory* | | | |
-| Oracle | Personal research memory: findings, hypotheses and experimental context across a member's projects | member | Found / Not found / Unsure |
+| Oracle | Personal research memory: findings, hypotheses and experimental context across a member's projects | member | Found / Not found / Unsure (lookups); Recorded / Staged / Held (writes) |
 | Lab Oracle | Group memory of reviewed findings | group | Found / Not found / Unsure |
 | *Review and adjudication* | | | |
 | Adversary | Methodological audit: validates design, checks for data leakage, demands cross-validation; checks written-up prediction models and marker studies against TRIPOD+AI, PROBAST+AI and REMARK | member | Pass / Questions / Reject |
 | Conscience | EDID and SGBA+ review of design, language, literature selection and presentation | member | OK / Flagged |
 | Lawyer | Patent landscape and freedom-to-operate assessment | member | Clear / Conflict / Unknown |
-| Detective | Research-integrity investigation of a manuscript's record: citations through the registries, data accessions at their archives, availability wording against the journal's policy, numbers traced to their source, leftover model text, figures through a named tool; four tiers, never above the evidence, never about a person | member | Clean / Suspected / Proven |
+| Detective | Research-integrity investigation of a manuscript's record: citations through the registries, data accessions at their archives, availability wording against the journal's policy, numbers traced to their source, leftover model text, figures through a named tool; four tiers, never above the evidence, never about a person | member | Clean / Suspected / Proven (Not checked when the confidentiality gate stops every check) |
+| Inspector | Tests whether code does what it claims, now and on later inputs (empty, missing, a single sample); writes only new test files and never fixes the code | member | Sound / Defects / Not checked |
 | Security Guard | Scans diffs and outgoing data objects for credentials, protected health information and permission errors | member | Clear / Concerns / Blocked |
-| Judge | Combines contributions to one choreography on a shared key, shows disagreement, and computes a consensus only where the contributions share a metric | project | Presented / Split / Insufficient |
+| Judge | Combines the contributions to a project's question on a shared key, shows disagreement, and computes a consensus only where the contributions share a metric | project | Presented / Split / Insufficient |
 | *Infrastructure and administration* | | | |
 | Millwright | Provisions and health-checks member environments, repositories, storage and communication channels for one group | group | Provisioned / Skipped / Failed |
 | Centre Millwright | Centre-wide reconciler: cross-group permissions, membership drift and shared-infrastructure differences | centre | Reconciled / Drift / BLOCKED |
 | Registrar | Registry of groups, cores and collaborations; the centre-level administrative view | centre | Recorded / Conflict / Skipped |
-| Clerk | Ask it anything about the institution: it reads the answer off the institution's own pages, names the page and the date, and remembers it in the institution pack; checks documents, computes working-day dates, walks procedures | `Correct / Fix / Unknown` |
-| Lookout | Reads the places where new agentic-AI techniques appear, on a schedule, and reports the few that would make murmurent better: why in plain words first, then `ADOPT` / `CONSIDER` / `WATCH`; installs nothing | centre | `Found N worth a look / Nothing new / Unknown` |
+| Clerk | Ask it anything about the institution: it reads the answer off the institution's own pages, names the page and the date, and remembers it in the institution pack; checks documents, computes working-day dates, walks procedures | centre | `Correct / Fix / Unknown` |
+| Lookout | Reads the places where new tools, models and techniques appear, on a timer or on request, and reports the few that would improve the repository it is run in: why in plain words first, then `ADOPT` / `CONSIDER` / `WATCH`; installs nothing | member | `Found N worth a look / Nothing new / Unknown` |
 | Prospector | Finds the funding opportunities a person may apply for, internal and external, reading each off the funder's own page: who may apply, what it pays, the deadlines, what the pre-application asks for, the link, the date read | member | `Found N open / None open / Unknown` |
 
 ### Which model each agent runs on
@@ -118,7 +120,7 @@ and with which it must open its reply.
 Each agent's file names its model in the `model:` line of its front matter,
 and that line wins over whatever the session is running on. The agents that
 judge, write or investigate (the adversary, blacksmith, clerk, conscience,
-detective, docent, judge, lawyer, lookout, oracle, prospector, scribe and teacher) say
+detective, docent, inspector, judge, lawyer, lookout, oracle, prospector, scribe and teacher) say
 `inherit`: they run on the model you chose for the session, so a session on
 the strongest model gives them the strongest model, and a session you run on
 a cheaper one to save cost gives them that. The agents whose work is mostly
@@ -127,7 +129,11 @@ millwrights, registrar and security guard) are pinned to `sonnet`. Claude
 Code has no rule of the form "the best model if available, else this one",
 so a heavy audit belongs in a session on the model you want it audited by.
 A lab that wants a different split edits the line, or forks the agent (see
-below) and sets its own.
+below) and sets its own. That does not work for every agent: the centre keeps
+some of them, the adversary, the conscience and the security guard among them,
+and a lab's own version of one of those is passed over
+([Agent versions](agent_versions.md) says which). A change to one of those is
+proposed to murmurent itself.
 
 **The advisor.** Claude Code can pair a session with an **advisor**: a
 stronger model it consults on its own at decision points (before committing
@@ -142,9 +148,28 @@ adversary, conscience, detective, judge and lawyer) are told in their files to
 consult it before they commit to one, and the blacksmith when an error recurs
 or a result looks too good; the others leave it to the model's own judgement.
 Advisor calls bill at the advisor's rate, only when they happen, which is why
-this costs less than running the strong model throughout. No agent file names
-an effort level: an agent runs at the effort the session set for its model,
-and `/effort` raises it for one session when an audit warrants it.
+this costs less than running the strong model throughout.
+
+**Effort.** Effort is how long a model thinks before it answers. From Claude
+Code 2.1.354 a session on Opus 5.6 or Sonnet 5.6 starts at `medium`, and a
+higher level saved for an earlier model does not carry over. So that a verdict
+is not reached with less thought than before without anyone choosing that, the
+five agents that give one (the adversary, conscience, detective, judge and
+lawyer) carry `effort: high` in their front matter. Every other agent names no
+level and runs at the session's.
+
+The line replaces the session's level in both directions. A session you
+raised above `high` with `/effort` still gives these five agents `high`, and
+`/effort` no longer changes them. To run one audit above `high`, start Claude
+Code with the variable `CLAUDE_CODE_EFFORT_LEVEL` set (`xhigh` or `max`, where
+the model has that level), which wins over an agent's own line. A lab that
+wants a different level for the detective, the judge or the lawyer edits the
+line, or forks the agent (see below). The adversary and the conscience are
+kept by the centre, and a lab's own version of either is passed over, so for
+those two the variable is the only way to change the level without changing
+murmurent itself. An
+older Claude Code ignores the line, and OpenCode and Antigravity drop it, so
+there an agent runs at whatever the session or the server is set to.
 
 Which agent has been shown to work on which system (Claude Code, Antigravity,
 the institution's own model server), and the rule that no agent depends on a
@@ -210,11 +235,18 @@ replies once. So when an agent needs another, it does not call it: it names
 the other agent in a hand-off line of its reply, and the session dispatches
 that agent next. The figure draws every such hand-off as it is written in
 the agents' own files. A solid arrow is a piece of work handed on; a dashed
-arrow is a review or a check. Two agents dispatch another themselves: the
-adversary, which refers IP-bearing work to the lawyer automatically
-mid-audit and folds the verdict into its own, and the detective, which
-refers the passages it cannot judge to the adversary once and folds that
-verdict in.
+arrow is a review or a check. Four agents may dispatch another themselves,
+once, in the foreground: the adversary, which refers IP-bearing work to the
+lawyer automatically mid-audit and folds the verdict into its own; the
+detective, which refers the passages it cannot judge to the adversary; the
+blacksmith, which asks the inspector to test code before it is shared or run
+at scale; and the inspector, which refers code that does what it claims but
+looks scientifically unsound to the adversary. When an agent has no tool to
+dispatch with (a subagent usually has none), it ends its reply with a
+referral block (`INSPECTOR REFERRAL`, `ADVERSARY REFERRAL`, `FOR THE BUILDER`,
+`LAWYER REFERRAL`) and the session sends it on. How a large job moves through
+the blacksmith, the inspector, the millwright, the adversary and the artist:
+[Code work](code_work.md).
 
 ![Which agent hands work to which, grouped as research and production, memory, review and adjudication, and infrastructure and administration](diagrams/agent_handoffs.svg)
 
@@ -228,8 +260,8 @@ Some patterns worth noticing:
   the judge a combined presentation, the teacher and docent a figure that
   needs real data. It asks the blacksmith for a metric it does not have.
 - **Review agents are siblings, not a chain.** The adversary audits the
-  science, the security guard audits what leaves the project, the
-  conscience reviews language and design. Each hands the others what is
+  science, the inspector tests the code, the security guard audits what
+  leaves the project, the conscience reviews language and design. Each hands the others what is
   theirs and does not repeat it.
 - **Infrastructure flows up and sign-off flows down.** A lab's millwright
   hands cross-lab work to the centre millwright, which asks the registrar to
@@ -251,7 +283,7 @@ via `project:` frontmatter rather than separate stores per project. It
 refuses to write an entry missing required schema fields. See
 [`memory.md`](memory.md) for how it fits the three-tier model.
 
-**Verdict vocabulary:** `Found / Not found / Unsure — <one-line what>`
+**Verdict vocabulary:** `Found / Not found / Unsure — <one-line what>` when it looks something up; `Recorded / Staged / Held — <one-line what>` when it writes an entry, stages one for the lab, or writes nothing because something is missing
 
 > **You:** Oracle, what did I decide about reference genomes for breast
 > cancer sequencing?
@@ -402,22 +434,74 @@ finding, before the review starts.
 
 ## Blacksmith
 
-The primary computational agent. It loads and preprocesses data, engineers
-features, trains and evaluates classifiers, and builds interactive
-interfaces (Streamlit or Dash) for exploration, always verifying code
-actually runs before reporting completion. It ships with defaults (for
-example `package_manager: uv`), and its tool and library preferences are
-configurable: a lab can standardize on, say, Streamlit over Dash, or a
-particular statistics stack, by changing the agent's defaults rather
-than re-instructing it every session.
+The analysis engineer: it answers questions with data. It loads and checks
+data, runs statistics (group comparisons, regression and mixed models,
+survival analysis, multiple-testing correction, power), engineers features,
+trains and evaluates classifiers, builds sequencing and single-cell pipelines
+(Snakemake, Nextflow), and builds small Streamlit, Dash or Shiny apps to
+explore a result. Python by default, R when the request, the experiment or the
+method calls for it. It always runs its code before reporting, and every result
+goes in a new numbered file.
 
-**Verdict vocabulary:** `Done / Failed / Partial — <one-line what>`
+Before a pipeline of several stages, or a run longer than an hour, it writes a
+**one-page plan** (stages, inputs and outputs, where each output lands, compute
+estimates, checkpoints, a small first run) and stops with
+`Partial: plan written; nothing has run, waiting for your approval.` Large runs
+go to the millwright for the cluster. Before its code is shared or run at
+scale, it asks the inspector to test it. Code that a second person or project
+comes to depend on is no longer its own: the main session takes it on as
+shared code ([Code work](code_work.md)).
 
-> **You:** Blacksmith, load `append_only/brca_wgs/3_qc/counts.parquet`, train
-> an XGBoost classifier on subtype, and report AUC with a train/test split.
+Its tool and library preferences are configurable: a lab can standardize on,
+say, Streamlit over Dash, or a particular statistics stack, by changing the
+agent's defaults rather than re-instructing it every session.
+
+**Who made the choices.** Agents given the same analysis tend to make the
+same four choices: which samples are in, how the outcome is defined, which
+model or test is used, and what counts as a result. A lab that hands every
+analysis to one agent loses the variety that would catch a mistake. So the
+Blacksmith uses what your request, the experiment's files or an approved plan
+fixes. Where nothing fixes a choice, a plan lists the options and leaves the
+pick to you; a job without a plan runs one option and names the others. Every
+report ends with a list, "Who made the choices", saying for each of the four
+what was chosen, what was not, and who chose. The Adversary asks for that list
+when it reviews an analysis.
+
+**Verdict vocabulary:** `Done / Partial / Failed: <one-line what>`
+
+> **You:** Blacksmith, which of the 18,000 genes differ between responders and
+> non-responders?
 >
-> **Blacksmith:** Done: AUC 0.87 on held-out test set (20% split);
-> outputs in `./outputs/blacksmith/`.
+> **Blacksmith:** Done: 212 genes differ at a false discovery rate of 5%, out
+> of 18,214 tested; 9 survive Bonferroni. Table in `./outputs/blacksmith/`.
+
+## Inspector
+
+The independent code tester. Given code and what it is supposed to do (the
+request, a specification, the documentation, or the builder's own claims), it
+writes a test plan from that purpose, not from how the code was written, and
+tests the awkward cases: empty input, missing values, a single sample, ties,
+the wrong shape, a rerun. It runs the repository's own tests first, re-runs
+every claim the builder made, and reports each defect with the input that
+breaks it, what happened, what should have happened, and a test that shows it.
+
+It reports and never fixes: it has no Edit tool and writes only new test files
+under `./outputs/inspector/`, never the code under test and never the data
+root. It installs nothing and runs nothing large. It does not judge the science
+(the adversary), leaks (the security guard) or a manuscript (the detective):
+the adversary looks back at one result, the inspector looks ahead at every
+future run of the code. Used on request: by a member, by the blacksmith before
+its code is shared, and by the main session before a change to shared code is
+merged ([Code work](code_work.md)).
+
+**Verdict vocabulary:** `Sound / Defects / Not checked: <one-line what>`
+
+> **You:** Inspector, test normalise_counts in src/counts.py; it should return
+> counts per million and leave missing values missing.
+>
+> **Inspector:** Defects: a missing count comes back as zero, so a gene that
+> was not measured looks like a gene that was measured and absent. Test in
+> `./outputs/inspector/test_normalise_counts_1.py`.
 
 ## Adversary
 
@@ -816,10 +900,10 @@ jointly maintains identity-key hygiene alongside the Millwright.
 
 ## Judge
 
-Combines and presents the contributions contributed to a compositional
-choreography (see [Choreographies](choreography.md) and
+Combines and presents the contributions offered to a project's question
+(see [Project questions](project_questions.md) and
 [Contributions](contributions.md)). Given a run package, it joins the contributions' outputs on
-the choreography's candidate-identity key, applies the criteria the
+the question's candidate-identity key, applies the criteria the
 question-poser supplied, and presents the candidates with full provenance. It
 surfaces disagreement between contributions rather than hiding it, and computes a
 single consensus only when the contribution outputs share a metric; otherwise it
@@ -831,7 +915,7 @@ can be forked like any reference agent.
 
 **Verdict vocabulary:** `Presented / Split / Insufficient — <one-line on the combined result>`
 
-> **You:** Judge, combine the contributions for the sulfopin choreography.
+> **You:** Judge, combine the contributions for the sulfopin question.
 >
 > **Judge:** Split: the docking and ML contributions agree on the top two
 > candidates, but the wet-lab affinities rank them in the opposite order;
@@ -888,6 +972,10 @@ a holiday; **walk** a procedure to its next steps with their forms. The
 Docent asks the Clerk for the institution-specific paperwork. Everything
 about the pack: [`docs/institution_pack.md`](institution_pack.md).
 
+When it reads several pages together, it opens a page again before crediting
+a fact to it, because facts can be mixed up between pages fetched at the same
+time. The Bookworm and the Prospector do the same.
+
 ## Prospector
 
 Tell the Prospector who is asking (a student, a postdoc, a PI), the field and
@@ -934,9 +1022,10 @@ leading with why it is suggested, in plain words, then `ADOPT`, `CONSIDER` or
 file it would touch, the link and the date read. An empty run lists what it
 read, so silence is never ambiguous.
 
-As the routine, each report is a GitHub issue labelled `lookout`, which is
-also its memory: nothing is reported twice. It installs nothing and edits
-nothing; the PI decides, the blacksmith builds, the bookworm keeps the watch
+As the routine, each report is a GitHub discussion in the Lookout category
+(an issue labelled `lookout` in a repository without one), and the reports
+are also its memory: nothing is reported twice. It installs nothing and edits
+nothing; the PI decides, the main session builds and the inspector checks, the bookworm keeps the watch
 list, and an `ADOPT` that touches hooks, secrets or patient data names the
 security guard as its first reviewer. A query carries public terms and never
 the centre's name or a file path. The guide: [`docs/lookout.md`](lookout.md); the
@@ -995,4 +1084,4 @@ never grades, and never writes to an editor.
 | Understand the memory each agent draws on | [`memory.md`](memory.md) |
 | See the personal ↔ lab Oracle publish flow in detail | [`oracle-workflow.md`](oracle-workflow.md) |
 | See the full commons roster in context | [`CLAUDE.md`](https://github.com/hallettmiket/murmurent/blob/main/CLAUDE.md#reference-agents-the-commons) |
-| Read the manuscript's framing of agents and choreography | the Murmurent manuscript (private; Results § "Each user inherits a robust agentic AI operating system", Methods § "Reference agents and verdict vocabulary") |
+| Read the manuscript's framing of agents and projects | the Murmurent manuscript (private; Results § "Each user inherits a robust agentic AI operating system", Methods § "Reference agents and verdict vocabulary") |

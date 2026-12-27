@@ -40,6 +40,7 @@ memory and infrastructure on top, when you want it.
 |---|---|
 | New: what does this add over plain Claude Code? | [Getting started](getting_started.md) |
 | Installing on your machine | [Install & setup](setup.md) |
+| Using Inkling on your laptop, or the lab server's model, instead of Claude | [Which model, where, and how to start it](which_model.md) |
 | Using Murmurent in a directory you already have | [Making a repo Murmurent-ready](ready_vs_projects.md) |
 | Starting a project (in your lab, or across labs) | [Creating a project](project_intra.md) |
 | A PI setting up your lab | [Group Slack setup](group_slack_setup.md) · [The lab-mgmt repo](lab_mgmt.md) |
@@ -50,8 +51,9 @@ memory and infrastructure on top, when you want it.
 | Wondering how the trust model works | [Membership IDs & the trust chain](identity.md) |
 | Packaging a paper or a thesis so an examiner can question it | [Paper packages and the thesis built from them](paper_package.md) |
 | Keeping a lab notebook, capturing photos and recordings into it, and reporting from it to a supervisor or the lab | [The lab notebook](lab_notebook.md) |
+| Running a project in cycles of bench work, with written job memos, checked result tables and a signature at each stage | [Lab in the loop](lab_loop.md) |
 | Looking for a command | [CLI manual](cli_manual.md) |
-| Looking for a published choreography to install | The [`murmurent_public`](https://github.com/hallettmiket/murmurent_public) directory keeps the index of all public choreographies in [`choreographies.tsv`](https://github.com/hallettmiket/murmurent_public/blob/main/choreographies.tsv); see [Choreographies](choreography.md) |
+| Posing a question that several members answer, with the judge combining their answers | [Project questions](project_questions.md) |
 
 ## How a centre is organized
 

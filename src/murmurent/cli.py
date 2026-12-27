@@ -93,7 +93,7 @@ def cli(ctx: click.Context) -> None:
 # ---------------------------------------------------------------------------
 
 
-@cli.command("install", help="Install murmurent hooks + MCP into ~/.claude/settings.json.")
+@cli.command("install", help="Install the murmurent commons into the harnesses this machine uses.")
 @click.option("--hooks", is_flag=True, help="Install hook + MCP registrations only (phase 4).")
 @click.option(
     "--settings",
@@ -105,8 +105,28 @@ def cli(ctx: click.Context) -> None:
 @click.option("--no-backup", is_flag=True, help="Skip the .bak copy of settings.json.")
 @click.option("--no-launcher", is_flag=True,
               help="Don't create the Murmurent Dashboard icon.")
+@click.option("--harness", "harnesses", multiple=True,
+              help="Install into this harness (repeatable) and record the choice; "
+                   "with none given, into every harness this machine has chosen, "
+                   "or has, if none is chosen.")
+@click.option("--dry-run", is_flag=True, help="Say what would be written; write nothing.")
+@click.option("--all-skills", is_flag=True,
+              help="Also link the skills meant to be typed by a person into a harness that cannot keep that guard.")
+@click.option("--model-socket", "model_socket", multiple=True,
+              help="OpenCode: use the model a lab server offers at this Unix socket (a file on this machine). "
+                   "Repeat it for a server that offers each model at its own socket: OpenCode then lists "
+                   "every model, and opens with the first socket's.")
+@click.option("--model-url", default="",
+              help="OpenCode: use the model server at this http:// address on this machine.")
+@click.option("--short-rules/--full-rules", "short_rules", default=None,
+              help="OpenCode: give the model only the short set of rules a person keeps in "
+                   "rules/short/keep.yaml, for a small model that follows a few rules more "
+                   "reliably than many; --full-rules gives every rule again. The choice is "
+                   "remembered on this machine.")
 def install_command(hooks: bool, settings_path: Path | None, no_backup: bool,
-                    no_launcher: bool) -> None:
+                    no_launcher: bool, harnesses: tuple[str, ...], dry_run: bool,
+                    all_skills: bool, model_socket: tuple[str, ...], model_url: str,
+                    short_rules: bool | None) -> None:
     """Bare ``murmurent install`` is the whole install: wire the commons,
     register the hooks, then re-link every murmurent-ready repo on the machine.
     It used to say "not yet implemented in v1", which left the obvious command
@@ -127,18 +147,41 @@ def install_command(hooks: bool, settings_path: Path | None, no_backup: bool,
     readiness notice in ``hooks.context_inject`` tells them a new agent exists,
     and ``repo upgrade --all-agents`` opts in.
     """
-    if not hooks:
-        rc = setup_cmd.cmd_setup(show_next_step=False)
-        if rc != 0:
-            raise SystemExit(rc)
-        click.echo()
-    install_cmd.cmd_install(hooks=True, settings_path=settings_path, backup=not no_backup)
-    if not hooks:
-        from .commands import repo_cmd as _repo_cmd
-        _repo_cmd.cmd_upgrade(path=None, all_repos=True, add_agents_csv=None,
-                              all_agents=False, quiet=True, marker_only=True)
-        if not no_launcher:
-            _make_launcher_quietly()
+    from .commands import harness_cmd as _harness_cmd
+
+    if model_socket and model_url:
+        raise click.ClickException("give --model-socket or --model-url, not both")
+    if (model_socket or model_url) and "opencode" not in harnesses:
+        raise click.ClickException("--model-socket and --model-url go with --harness opencode")
+    if short_rules is not None and "opencode" not in harnesses:
+        raise click.ClickException("--short-rules and --full-rules go with --harness opencode")
+    targets = _harness_cmd.install_targets(list(harnesses), hooks_only=hooks)
+    if "claude_code" in targets:
+        if not hooks:
+            rc = setup_cmd.cmd_setup(show_next_step=False)
+            if rc != 0:
+                raise SystemExit(rc)
+            click.echo()
+        if dry_run:
+            click.echo("claude_code: would register the hooks and MCP servers (no dry run for Claude Code yet)")
+        else:
+            install_cmd.cmd_install(hooks=True, settings_path=settings_path, backup=not no_backup)
+        if not hooks and not dry_run:
+            from .commands import repo_cmd as _repo_cmd
+            _repo_cmd.cmd_upgrade(path=None, all_repos=True, add_agents_csv=None,
+                                  all_agents=False, quiet=True, marker_only=True)
+            if not no_launcher:
+                _make_launcher_quietly()
+    stopped = []
+    for name in targets:
+        if name == "claude_code":
+            continue
+        if not _harness_cmd.install_into(name, dry_run=dry_run, all_skills=all_skills,
+                                         model_socket=model_socket, model_url=model_url,
+                                         short_rules=short_rules):
+            stopped.append(name)
+    if stopped:
+        raise click.exceptions.Exit(1)
 
 
 def _make_launcher_quietly() -> None:
@@ -164,12 +207,22 @@ def _make_launcher_quietly() -> None:
                   "Mac, an applications-menu entry on Linux. Run it again to "
                   "re-create the icon; --remove deletes it.")
 @click.option("--remove", is_flag=True, help="Delete the icon.")
+@click.option("--local-model", "local_model", is_flag=True,
+              help="The other icon: OpenCode with the model on this computer "
+                   "(set up with murmurent local-model setup).")
 @click.option("--user", "user", default="",
               help="Always open the dashboard as this handle (for a shared demo "
                    "machine). Default: whoever `murmurent init` recorded.")
-def launcher_command(remove: bool, user: str) -> None:
+def launcher_command(remove: bool, local_model: bool, user: str) -> None:
     from .core import launcher as _launcher
 
+    if local_model:
+        if remove:
+            gone = _launcher.remove_local_model()
+            click.echo(f"Removed the icon ({gone.files[0]})." if gone.files else "There was no such icon to remove.")
+        else:
+            click.echo(_launcher.where_to_find_local_model(_launcher.create_local_model()))
+        return
     if remove:
         res = _launcher.remove()
         if not res.supported:
@@ -313,6 +366,26 @@ def config_lookout(state: str | None) -> None:
                    "setting decides (murmurent lookout status).")
 
 
+@config_group.command("install-guard",
+                      help="Show, or turn on or off, the check before an agent installs a "
+                           "Python package on this computer (docs/install_guard.md). On "
+                           "unless turned off. Stored in ~/.murmurent/machine.yaml.")
+@click.argument("state", required=False, type=click.Choice(["on", "off"]))
+def config_install_guard(state: str | None) -> None:
+    from .core import watch as _watch
+    from .hooks import install_guard as _ig
+
+    if not state:
+        click.echo("off" if _ig.switched_off() else "on")
+        return
+    path = _watch.set_machine_switch(_ig.SWITCH, state == "on")
+    if state == "off":
+        click.echo(f"The check before a package install is off on this computer ({path}).")
+    else:
+        click.echo(f"The check before a package install is on ({path}): a package an agent "
+                   "installs is looked up on PyPI and in OSV first.")
+
+
 @config_group.command("bookworm-watch",
                       help="Show, or turn on or off, the bookworm's literature watch for "
                            "every repository on this computer. Off wins over any "
@@ -374,6 +447,17 @@ def agent_group() -> None:
     pass
 
 
+from .commands.agent_eval_cmd import agent_eval as _agent_eval  # noqa: E402
+from .commands.agent_eval_cmd import agent_eval_box as _agent_eval_box  # noqa: E402
+from .commands.agent_eval_cmd import agent_eval_compare as _agent_eval_compare  # noqa: E402
+from .commands.agent_eval_cmd import agent_eval_runs as _agent_eval_runs  # noqa: E402
+
+agent_group.add_command(_agent_eval)
+agent_group.add_command(_agent_eval_box)
+agent_group.add_command(_agent_eval_compare)
+agent_group.add_command(_agent_eval_runs)
+
+
 @agent_group.command("list", help="List installed agents with linked/forked + drift status.")
 def agent_list() -> None:
     """List every agent in ~/.claude/agents/ (linked vs forked, + drift)."""
@@ -404,8 +488,9 @@ def agent_which(repo: str | None) -> None:
 )
 @click.argument("name")
 @click.option("--description", "-d", default="", help="One-line description of what it does.")
-@click.option("--model", type=click.Choice(["fable", "opus", "sonnet", "haiku"]), default=None,
-              help="Model this agent uses (default: inherit).")
+@click.option("--model", default=None, metavar="MODEL",
+              help="Model this agent uses: fable, opus, sonnet or haiku, or a model's full "
+                   "name such as claude-opus-5-5 (default: inherit).")
 @click.option("--tool", "tools", multiple=True, help="A tool the agent may use (repeatable).")
 def agent_new(name: str, description: str, model: str | None, tools: tuple[str, ...]) -> None:
     from .commands import agent_cmd as _agent_cmd
@@ -889,7 +974,9 @@ def project_migrate(apply_records: bool, yes: bool) -> None:
 )
 @click.option("--lead", default=None, help="Project lead handle (defaults to first member).")
 @click.option("--description", default=None, help="One-paragraph charter body.")
-@click.option("--choreography", default=None)
+# Accepted and ignored, so an older computer that still sends it over SSH
+# (``project new --host``) does not fail against a newer one.
+@click.option("--choreography", "_legacy_choreography", default=None, hidden=True)
 @click.option("--reb-number", "reb_number", default=None)
 @click.option("--reb-expires", "reb_expires", default=None)
 @click.option("--data-residency", "data_residency", default=None)
@@ -910,7 +997,7 @@ def project_new(
     sensitivity: str | None,
     lead: str | None,
     description: str | None,
-    choreography: str | None,
+    _legacy_choreography: str | None,
     reb_number: str | None,
     reb_expires: str | None,
     data_residency: str | None,
@@ -928,7 +1015,6 @@ def project_new(
             members_csv=members_list,
             description=description,
             sensitivity=sensitivity,
-            choreography=choreography,
             reb_number=reb_number,
             reb_expires=reb_expires,
             data_residency=data_residency,
@@ -942,7 +1028,6 @@ def project_new(
         members_csv=members_list,
         description=description,
         sensitivity=sensitivity,
-        choreography=choreography,
         reb_number=reb_number,
         reb_expires=reb_expires,
         data_residency=data_residency,
@@ -1603,13 +1688,16 @@ def experiment_ingest(
     accept: bool,
     dry_run: bool,
 ) -> None:
-    experiment_cmd.cmd_ingest(
-        project_name,
-        slug,
-        source,
-        instrument=instrument,
-        accept=accept,
-        dry_run=dry_run,
+    # Exit 1 when a file was refused (a file already filed is never replaced).
+    raise SystemExit(
+        experiment_cmd.cmd_ingest(
+            project_name,
+            slug,
+            source,
+            instrument=instrument,
+            accept=accept,
+            dry_run=dry_run,
+        )
     )
 
 
@@ -2129,6 +2217,21 @@ def integrity_report_cmd(findings_json: str, out: str, pdf_out: str, title: str)
     _ic.cmd_report(findings_json, out=out, pdf_out=pdf_out, title=title)
 
 
+@integrity_group.command(
+    "kept",
+    help="Set a text beside a rewrite of it and list what the rewrite lost and what it added: numbers, "
+         "names that hold a digit (BRCA1, p53), citations, links, code spans, and LaTeX labels and "
+         "references. For checking that a revision changed the wording and nothing else. Reads the two "
+         "files and nothing more; exits 1 if anything is listed, 2 if a file could not be read.")
+@click.argument("before", type=click.Path())
+@click.argument("after", type=click.Path())
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output.")
+def integrity_kept_cmd(before: str, after: str, as_json: bool) -> None:
+    from .commands import integrity_cmd as _ic
+
+    _ic.cmd_kept(before, after, as_json=as_json)
+
+
 @cli.command("publish", help="Promote a finding to the group oracle.")
 @click.argument("artefact", type=click.Path())
 @click.option("--to", "destination", required=True)
@@ -2470,6 +2573,76 @@ def oracle_doctor_cmd() -> None:
     console.print(probe.detail)
 
 
+@oracle_group.command(
+    "review",
+    help="List Oracle entries worth a second look (schema, duplicates, broken "
+         "links, old entries). Reads only; changes no entry.",
+)
+@click.option("--tier", type=click.Choice(["personal", "lab", "both"]), default="personal",
+              show_default=True, help="Which Oracle to review.")
+@click.option("--older-than", "older_than", type=click.IntRange(min=1), default=None,
+              help="List an entry not revisited for more than this many days "
+                   "(default: 365).")
+@click.option("--out", "out_path", type=click.Path(dir_okay=False, path_type=Path), default=None,
+              help="Also write the report to this new file. Outside your personal vault, "
+                   "findings on entries not marked standard are left out.")
+def oracle_review_cmd(tier: str, older_than: int | None, out_path: Path | None) -> None:
+    """Print a review of the Oracle: proposals for a person to accept or not.
+
+    Reads the entries on disk and nothing else: no entry is edited, renamed
+    or deleted, the vault is not pulled from its remote, and no model or
+    network is used.
+    """
+    from .core import oracle_publish as _op
+    from .core import oracle_review as _rev
+
+    stale_days = older_than or _rev.DEFAULT_STALE_DAYS
+    folders: dict[str, Path] = {}
+    link_roots: dict[str, list[Path]] = {}
+    vault: Path | None = None
+    if tier in ("personal", "both"):
+        try:
+            personal = _op.personal_oracle_dir()
+        except _op.OracleError as exc:
+            raise click.ClickException(str(exc)) from exc
+        folders["personal"] = personal
+        # A link in the vault may name any note of the vault, so links are
+        # looked up in the folder that holds the Oracle folder too, when that
+        # folder is an Obsidian vault (it has a `.obsidian` folder).
+        if (personal.parent / ".obsidian").is_dir():
+            vault = personal.parent
+            link_roots["personal"] = [vault]
+    if tier in ("lab", "both"):
+        try:
+            folders["lab"] = _op.lab_oracle_dir()
+        except Exception as exc:  # noqa: BLE001 - no lab records repository here
+            raise click.ClickException(f"could not find the Lab Oracle: {exc}") from exc
+    for name, folder in folders.items():
+        if not folder.is_dir():
+            raise click.ClickException(f"the {name} Oracle folder does not exist: {folder}")
+
+    result = _rev.review(folders, stale_days=stale_days, link_roots=link_roots)
+    click.echo(_rev.render_report(result, stale_days=stale_days), nl=False)
+
+    if out_path is None:
+        return
+    out_path = out_path.expanduser()
+    if out_path.exists():
+        raise click.ClickException(f"{out_path} already exists; choose a new file name")
+    target = out_path.resolve()
+    for folder in folders.values():
+        if target.is_relative_to(folder.resolve()):
+            raise click.ClickException(
+                "the report is not an entry; write it outside the Oracle folder"
+            )
+    is_in_vault = vault is not None and target.is_relative_to(vault.resolve())
+    out_path.write_text(
+        _rev.render_report(result, stale_days=stale_days, include_sensitive=is_in_vault),
+        encoding="utf-8",
+    )
+    click.echo(f"\nReport written to {out_path}")
+
+
 @oracle_group.command("vault-drafts", help="List personal-vault Oracle drafts awaiting publish.")
 def oracle_vault_drafts_cmd() -> None:
     from .core import oracle_publish as _op
@@ -2776,7 +2949,7 @@ def member_activate_cmd(handle: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# contribution (choreography Phase 1: the contribution output-contract)
+# contribution (the contribution output-contract)
 # ---------------------------------------------------------------------------
 
 
@@ -2794,7 +2967,7 @@ def contribution_contract_group() -> None:
 @contribution_contract_group.command("new", help="Write a valid contribution output-contract.")
 @click.option("--contribution", "contribution", required=True, help="Contribution name/slug.")
 @click.option("--author", required=True, help="Offering member handle (e.g. @member_a).")
-@click.option("--question", required=True, help="Posed question / choreography id.")
+@click.option("--question", required=True, help="Posed question id.")
 @click.option("--candidate-key", "candidate_key", required=True,
               help="Identity space naming a candidate: inchikey | smiles | "
                    "gene_symbol | uniprot | other:<free-text>.")
@@ -2844,15 +3017,15 @@ def contribution_contract_validate(path: str) -> None:
 
 @contribution_group.group("spec", help="Author + validate contribution specs (steps/transitions).")
 def contribution_spec_group() -> None:
-    """A contribution spec is the authored contribution a member offers into a
-    choreography: an ordered graph of steps + transitions producing an output
+    """A contribution spec is the authored contribution a member offers to a
+    project's question: an ordered graph of steps + transitions producing an output
     that conforms to its (Phase-1) output contract."""
 
 
 @contribution_spec_group.command("new", help="Write a valid contribution spec.")
 @click.option("--contribution", "contribution", required=True, help="Contribution name/slug.")
 @click.option("--author", required=True, help="Offering member handle (e.g. @member_a).")
-@click.option("--question", required=True, help="Posed question / choreography id.")
+@click.option("--question", required=True, help="Posed question id.")
 @click.option("--contract", required=True,
               help="Reference to the contribution's Phase-1 output contract "
                    "(relative path or slug).")
@@ -2893,105 +3066,31 @@ def contribution_spec_validate(path: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# choreography (Phase 2a: the compositional choreography object)
+# project question: a question a project poses, answered by contributions the
+# judge combines
 # ---------------------------------------------------------------------------
 
-
-@cli.group("choreography", help="Pose + validate compositional choreographies.")
-def choreography_group() -> None:
-    """A choreography poses a question; contributors offer contributions whose output
-    contracts must all join on the choreography's candidate-identity key."""
-
-
-@choreography_group.command(
-    "install",
-    help="Clone a choreography by name or git URL and make it murmurent-ready.")
-@click.argument("source")
-@click.option("--dest", default=None, type=click.Path(),
-              help="Where to clone it (default: <repos root>/<repo name>).")
-@click.option("--branch", default="", help="Branch or tag to clone.")
-@click.option("--lab", default="", help="Lab to adopt it under.")
-@click.option("--no-adopt", "no_adopt", is_flag=True,
-              help="Clone and describe it, but do not make it murmurent-ready.")
-@click.option("--index-url", "index_url", default=None,
-              help="Override the index location (mostly for tests).")
-def choreography_install(source: str, dest: str | None, branch: str,
-                         lab: str, no_adopt: bool,
-                         index_url: str | None) -> None:
-    """SOURCE is a published choreography's name, or any git URL."""
-    from .commands import choreography_install_cmd as _ci
-    kwargs = {"index_url": index_url} if index_url else {}
-    raise SystemExit(_ci.cmd_install(source=source, dest=dest, branch=branch,
-                                     lab=lab, adopt=not no_adopt, **kwargs))
+@project_group.group("question", help="Pose a project's question and run the judge on its contributions.")
+def project_question_group() -> None:
+    """A project poses a question; members offer contributions whose output
+    contracts must all join on the question's candidate-identity key, and the
+    judge combines them."""
 
 
-@choreography_group.command(
-    "list", help="List choreographies published in the public index.")
-@click.option("--index-url", "index_url", default=None,
-              help="Override the index location (mostly for tests).")
-def choreography_list(index_url: str | None) -> None:
-    from .commands import choreography_install_cmd as _ci
-    kwargs = {"index_url": index_url} if index_url else {}
-    raise SystemExit(_ci.cmd_list(**kwargs))
 
-
-@choreography_group.command(
-    "init",
-    help="Start a new choreography from nothing: create its repository, make it "
-         "murmurent-ready, declare it, pose its question, make the first commit "
-         "and ask the PI to make it a project. Asks for anything you leave out.")
-@click.argument("name")
-@click.option("--title", default=None, help="The choreography's title, in one line.")
-@click.option("--summary", default=None,
-              help="What the approaches are and how they are combined.")
-@click.option("--mode", type=click.Choice(["compositional", "coordination"]),
-              default=None, help="Default: compositional.")
-@click.option("--approaches", default=None, help="Comma-separated approach names.")
-@click.option("--agents", default=None,
-              help="Comma-separated agents it uses (default: blacksmith, adversary, "
-                   "bookworm, artist, judge).")
-@click.option("--question", default=None,
-              help="Question slug (default: the repository name).")
-@click.option("--candidate-key", "candidate_key", default=None,
-              help="What every approach reports on: inchikey | smiles | gene_symbol "
-                   "| uniprot | other:<text>. Leave out to pose the question later.")
-@click.option("--criteria", default=None,
-              help="How the judge ranks results (text, or @file to read).")
-@click.option("--members", default=None,
-              help="Project members besides you, comma-separated handles.")
-@click.option("--sensitivity", type=SensitivityChoice(),
-              default="standard", show_default=True)
-@click.option("--lab", default="", help="Owning lab (default: this machine's lab).")
-@click.option("--no-project", "no_project", is_flag=True,
-              help="Do not file a project request.")
-@click.option("--yes", "-y", "assume_yes", is_flag=True,
-              help="Ask nothing; fail if a required value is missing.")
-def choreography_init(name: str, title: str | None, summary: str | None,
-                      mode: str | None, approaches: str | None, agents: str | None,
-                      question: str | None, candidate_key: str | None,
-                      criteria: str | None, members: str | None, sensitivity: str,
-                      lab: str, no_project: bool, assume_yes: bool) -> None:
-    from .commands import choreography_cmd as _ch_cmd
-    raise SystemExit(_ch_cmd.cmd_init(
-        name=name, title=title, summary=summary, mode=mode, approaches=approaches,
-        agents=agents, question=question, candidate_key=candidate_key,
-        criteria=criteria, members=members, sensitivity=sensitivity, lab=lab,
-        request_project=not no_project, assume_yes=assume_yes))
-
-
-@choreography_group.command("new", help="Pose a new choreography (a question).")
+@project_question_group.command("new", help="Pose a new question for a project.")
 @click.option("--question", required=True, help="Question slug/id.")
 @click.option("--poser", required=True, help="Posing member handle (e.g. @the_pi).")
 @click.option("--title", required=True, help="The human question, in prose.")
 @click.option("--candidate-key", "candidate_key", required=True,
-              help="Identity space for the whole choreography: inchikey | smiles | "
+              help="Identity space for the whole question: inchikey | smiles | "
                    "gene_symbol | uniprot | other:<free-text>.")
 @click.option("--criteria", required=True,
               help="Poser's judging/presentation criteria (text, or @file to read).")
 @click.option("--out", "out", default=None, type=click.Path(),
-              help="Output path (file or dir). Default: lab-mgmt choreographies/ "
-                   "→ <vault>/choreographies/; stdout if neither resolves.")
-def choreography_new(
+              help="Output path (file or dir). Default: lab-mgmt questions/ "
+                   "→ <vault>/questions/; stdout if neither resolves.")
+def project_question_new(
     question: str,
     poser: str,
     title: str,
@@ -2999,8 +3098,8 @@ def choreography_new(
     criteria: str,
     out: str | None,
 ) -> None:
-    from .commands import choreography_cmd as _ch_cmd
-    raise SystemExit(_ch_cmd.cmd_new(
+    from .commands import question_cmd as _q_cmd
+    raise SystemExit(_q_cmd.cmd_new(
         question=question,
         poser=poser,
         title=title,
@@ -3010,47 +3109,47 @@ def choreography_new(
     ))
 
 
-@choreography_group.command("offer", help="Attach a contribution contribution to a choreography.")
-@click.argument("choreography_path", type=click.Path())
+@project_question_group.command("offer", help="Attach a contribution to a question.")
+@click.argument("question_path", type=click.Path())
 @click.option("--contribution", "contribution", required=True, type=click.Path(),
               help="Reference to the contribution spec to attach (path or slug).")
-def choreography_offer(choreography_path: str, contribution: str) -> None:
-    from .commands import choreography_cmd as _ch_cmd
-    raise SystemExit(_ch_cmd.cmd_offer(
-        choreography_path=choreography_path, contribution=contribution))
+def project_question_offer(question_path: str, contribution: str) -> None:
+    from .commands import question_cmd as _q_cmd
+    raise SystemExit(_q_cmd.cmd_offer(
+        question_path=question_path, contribution=contribution))
 
 
-@choreography_group.command("validate",
-                            help="Validate a choreography (incl. candidate-key joinability).")
-@click.argument("choreography_path", type=click.Path())
-def choreography_validate(choreography_path: str) -> None:
-    from .commands import choreography_cmd as _ch_cmd
-    raise SystemExit(_ch_cmd.cmd_validate(choreography_path))
+@project_question_group.command("validate",
+                            help="Validate a question (incl. candidate-key joinability).")
+@click.argument("question_path", type=click.Path())
+def project_question_validate(question_path: str) -> None:
+    from .commands import question_cmd as _q_cmd
+    raise SystemExit(_q_cmd.cmd_validate(question_path))
 
 
-@choreography_group.command("show", help="Print the posed question, criteria, and contributions.")
-@click.argument("choreography_path", type=click.Path())
-def choreography_show(choreography_path: str) -> None:
-    from .commands import choreography_cmd as _ch_cmd
-    raise SystemExit(_ch_cmd.cmd_show(choreography_path))
+@project_question_group.command("show", help="Print the posed question, criteria, and contributions.")
+@click.argument("question_path", type=click.Path())
+def project_question_show(question_path: str) -> None:
+    from .commands import question_cmd as _q_cmd
+    raise SystemExit(_q_cmd.cmd_show(question_path))
 
 
-@choreography_group.command(
+@project_question_group.command(
     "prepare-run",
-    help="Assemble a run package (choreography + contracts + outputs + judge version).")
-@click.argument("choreography_path", type=click.Path())
+    help="Assemble a run package (question + contracts + outputs + judge version).")
+@click.argument("question_path", type=click.Path())
 @click.option("--out", "out", default=None, type=click.Path(),
               help="Output dir for the run package. Default: append_only/ if the "
                    "data tree exists, else a temp dir.")
-def choreography_prepare_run(choreography_path: str, out: str | None) -> None:
-    from .commands import choreography_cmd as _ch_cmd
-    raise SystemExit(_ch_cmd.cmd_prepare_run(choreography_path=choreography_path, out=out))
+def project_question_prepare_run(question_path: str, out: str | None) -> None:
+    from .commands import question_cmd as _q_cmd
+    raise SystemExit(_q_cmd.cmd_prepare_run(question_path=question_path, out=out))
 
 
-@choreography_group.command(
+@project_question_group.command(
     "freeze-run",
     help="Freeze a run (package + judge result) into an append-only run record.")
-@click.argument("choreography_path", type=click.Path())
+@click.argument("question_path", type=click.Path())
 @click.option("--result", "result", required=True, type=click.Path(),
               help="The judge's produced result (the combined presentation).")
 @click.option("--run", "run", default=None, type=click.Path(),
@@ -3059,12 +3158,12 @@ def choreography_prepare_run(choreography_path: str, out: str | None) -> None:
 @click.option("--out", "out", default=None, type=click.Path(),
               help="Output dir for the run record. Default: append_only/ if the "
                    "data tree exists, else a temp dir.")
-def choreography_freeze_run(
-    choreography_path: str, result: str, run: str | None, out: str | None
+def project_question_freeze_run(
+    question_path: str, result: str, run: str | None, out: str | None
 ) -> None:
-    from .commands import choreography_cmd as _ch_cmd
-    raise SystemExit(_ch_cmd.cmd_freeze_run(
-        choreography_path=choreography_path, result=result, run=run, out=out))
+    from .commands import question_cmd as _q_cmd
+    raise SystemExit(_q_cmd.cmd_freeze_run(
+        question_path=question_path, result=result, run=run, out=out))
 
 
 # Register the `murmurent reconcile` subcommand. Kept at the bottom so
@@ -3142,6 +3241,8 @@ from .commands.prospect_cmd import prospect_group as _prospect_group  # noqa: E4
 cli.add_command(_prospect_group)
 from .commands.lookout_cmd import lookout_group as _lookout_group  # noqa: E402
 cli.add_command(_lookout_group)
+from .commands.queue_cmd import queue_group as _queue_group  # noqa: E402
+cli.add_command(_queue_group)
 from .commands.bookworm_cmd import bookworm_group as _bookworm_group  # noqa: E402
 cli.add_command(_bookworm_group)
 from .commands.prompt_cmd import prompt_group as _prompt_group
@@ -3204,11 +3305,34 @@ from .commands.cluster_cmd import cluster_group as _cluster_group
 cli.add_command(_cluster_group)
 
 
-if __name__ == "__main__":  # pragma: no cover
-    cli()
-
 # Machines: the machines a person can reach, their load and storage, in one table.
 # `murmurent machine add` is the same group under its singular name.
 from .commands.machines_cmd import machines_group as _machines_group
 cli.add_command(_machines_group)
 cli.add_command(_machines_group, name="machine")
+
+from .commands.harness_cmd import harness_group as _harness_group  # noqa: E402
+cli.add_command(_harness_group)
+cli.add_command(_harness_group, name="harnesses")
+
+from .commands.route_cmd import route_command as _route_command  # noqa: E402
+cli.add_command(_route_command)
+from .commands.ask_cmd import ask_command as _ask_command  # noqa: E402
+from .commands.ask_cmd import local_model_group as _local_model_group  # noqa: E402
+from .commands.ask_cmd import routes_command as _routes_command  # noqa: E402
+cli.add_command(_ask_command)
+cli.add_command(_routes_command)
+cli.add_command(_local_model_group)
+
+from .commands.sessions_cmd import sessions_command as _sessions_command  # noqa: E402
+cli.add_command(_sessions_command)
+
+# Lab in the loop (docs/lab_loop.md): assay formats, and a loop's records.
+from .commands.assay_cmd import assay_group as _assay_group  # noqa: E402
+from .commands.loop_cmd import loop_group as _loop_group  # noqa: E402
+cli.add_command(_assay_group)
+cli.add_command(_loop_group)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    cli()

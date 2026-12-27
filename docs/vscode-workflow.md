@@ -71,7 +71,9 @@ on:
 - `PreToolUse(Agent)` → writes `<agent>: starting — <description>`
   in a deterministic colour per agent.
 - `SubagentStop` → writes `<agent>: <verdict>` (first line of the
-  agent's reply, ≤200 chars).
+  agent's reply, ≤200 chars). When the agent hands its report back through
+  Claude Code's hand-back tool, the verdict comes from that report, not from
+  the agent's closing words.
 
 BR pane runs `tail -F ~/.murmurent/agents.log`. Same log across every
 project on this machine, so you see all subagent activity in one
@@ -110,7 +112,7 @@ introduce its agent with `bash scripts/install_piper_voices.sh audition`.
 | conscience | en_GB-jenny_dioco-medium | Moira | | security_guard | en_GB-northern_english_male-medium | Rishi |
 | oracle | en_US-amy-medium | Samantha | | (any other) | en_US-lessac-medium | the system voice |
 | lab_oracle | en_US-kristin-medium | Shelley | | | | |
-| blacksmith | en_US-hfc_male-medium | Fred | | | | |
+| blacksmith | en_US-hfc_male-medium | Fred | | inspector | en_US-kusal-medium | Ralph |
 
 The voices were chosen by listening: Piper's `high` voices (lessac, ryan,
 cori, ljspeech) are the easiest to follow and go to the agents heard most

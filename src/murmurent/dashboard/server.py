@@ -259,32 +259,14 @@ class AgentEditBody(BaseModel):
     allow_warn: bool = True
 
 
-class NewChoreographyBody(BaseModel):
-    """JSON body for ``POST /api/choreography`` — pose a group choreography (#38)."""
+class NewQuestionBody(BaseModel):
+    """JSON body for ``POST /api/question``: pose a group question (#38)."""
 
     question: str
     title: str
     candidate_key: str
     criteria: str
     poser: str = ""   # defaults to the acting handle when blank
-
-
-class InitChoreographyBody(BaseModel):
-    """JSON body for ``POST /api/choreography/init``: start a choreography from
-    nothing. The fields mirror ``murmurent choreography init``."""
-
-    name: str
-    title: str
-    summary: str
-    mode: str = "compositional"
-    approaches: list[str] = []
-    agents: list[str] = []
-    question: str = ""
-    candidate_key: str = ""   # blank: pose the question later
-    criteria: str = ""
-    request_project: bool = True
-    members: list[str] = []
-    sensitivity: str = "standard"
 
 
 class MemberSettingsBody(BaseModel):
@@ -2474,10 +2456,8 @@ def create_app() -> FastAPI:
         # A page on another site, open in the same browser, must not be able
         # to press this button: the request has to come from the dashboard's
         # own page, as JSON.
-        ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
-        origin = request.headers.get("origin") or ""
-        host = request.headers.get("host") or ""
-        if ctype != "application/json" or (origin and origin.split("://", 1)[-1] != host):
+        from .auth import from_own_page
+        if not from_own_page(request):
             raise HTTPException(status_code=403, detail="not sent by the dashboard's own page")
         if body.agent not in ("lookout", "bookworm"):
             raise HTTPException(status_code=400, detail="agent must be lookout or bookworm")
@@ -2497,6 +2477,10 @@ def create_app() -> FastAPI:
                 "state": mod.dashboard_state(repo),
                 "note": "Changed in .murmurent.yaml. Commit and push it for the change "
                         "to reach everyone who works in this repository."}
+
+    # The shared issue queue's panel: its two routes live in queue_panel.py.
+    from .queue_panel import register as _register_queue_panel
+    _register_queue_panel(app, _local_ready_clones)
 
     _lookout_reports_cache: dict = {"at": 0.0, "data": None}
 
@@ -2540,6 +2524,10 @@ def create_app() -> FastAPI:
             timespec="seconds")}
         _lookout_reports_cache.update(at=now, data=data)
         return {**data, "from_cache": False}
+
+    # The lab-in-the-loop board: two read-only routes, in their own file.
+    from . import loop_board as _loop_board
+    _loop_board.register(app, _local_ready_clones)
 
     @app.get("/api/inventory/repos")
     def get_inventory(
@@ -6912,14 +6900,14 @@ def create_app() -> FastAPI:
         Frozen and guardian agents are refused.
         """
         from ..core import agent_edit as _ae
-        from ..core.personal_agents import VALID_MODELS
+        from ..core.personal_agents import MODEL_CHOICES, is_valid_model
 
         if action not in {"enable", "disable", "set_model"}:
             raise HTTPException(status_code=422, detail=f"unknown action: {action}")
-        if action == "set_model" and (not model or model not in VALID_MODELS):
+        if action == "set_model" and not is_valid_model(model):
             raise HTTPException(
                 status_code=422,
-                detail=f"set_model needs ?model={'|'.join(sorted(VALID_MODELS))}",
+                detail=f"set_model needs ?model={MODEL_CHOICES}",
             )
         if not _ae.editability(name)["exists"]:
             raise HTTPException(status_code=404, detail=f"agent not found: {name}")
@@ -6999,7 +6987,7 @@ def create_app() -> FastAPI:
         except _ae.AgentEditError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
 
-    # -- Contributions + choreographies (#38 Phases B/C) -------------------------
+    # -- Contributions + questions (#38 Phases B/C) -------------------------
 
     @app.post("/api/contributions/{slug}/state")
     def state_contribution_endpoint(
@@ -7007,7 +6995,7 @@ def create_app() -> FastAPI:
         user: str = Query("", description="Actor handle; falls back to $MURMURENT_USER."),
     ) -> dict:
         """State (publish) one of the member's own contributions to their group, so
-        other members can build a choreography from it. Copies the spec + its
+        other members can offer it to a question. Copies the spec + its
         contract from the member's vault into the group repo's ``contributions/``."""
         from ..core import contribution_publish as _pp
 
@@ -7019,145 +7007,64 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc))
         return {"ok": True, "slug": res.slug, "path": str(res.spec_path)}
 
-    @app.post("/api/choreography")
-    def new_choreography_endpoint(
-        body: NewChoreographyBody,
+    @app.post("/api/question")
+    def new_question_endpoint(
+        body: NewQuestionBody,
         user: str = Query("", description="Actor handle; falls back to $MURMURENT_USER."),
     ) -> dict:
-        """Pose a new group choreography — advertise a target (question + title +
+        """Pose a new group question: advertise a target (question + title +
         candidate_key + criteria) that members contribute joinable contributions to."""
-        from ..core import choreography as _ch
+        from ..core import question as _q
 
         actor = _resolve_actor(user)
         _require_active(actor)
-        cdir = _ch.default_choreography_dir()
+        cdir = _q.default_question_dir()
         if cdir is None:
             raise HTTPException(
                 status_code=422,
-                detail="no group choreographies location resolved — is a group "
+                detail="no group questions location resolved — is a group "
                        "governance repo present on this machine?",
             )
         poser = body.poser.strip() or f"@{actor.lstrip('@')}"
-        obj = _ch.Choreography(
+        obj = _q.Question(
             question=body.question, poser=poser, title=body.title,
             candidate_key=body.candidate_key, criteria=body.criteria,
         )
-        # Validate everything EXCEPT joinability (a fresh choreography has no
+        # Validate everything EXCEPT joinability (a fresh question has no
         # attached contributions yet).
         problems = [p for p in obj.validate() if "contribution" not in p.lower()]
         if problems:
             raise HTTPException(status_code=422, detail="; ".join(problems))
         dest_dir = Path(cdir)
         dest_dir.mkdir(parents=True, exist_ok=True)
-        dest = dest_dir / _ch.default_choreography_filename(body.question)
+        dest = dest_dir / _q.default_question_filename(body.question)
         if dest.exists():
             raise HTTPException(
-                status_code=409, detail=f"a choreography already exists at {dest.name}")
+                status_code=409, detail=f"a question already exists at {dest.name}")
         dest.write_text(obj.to_markdown(), encoding="utf-8")
         return {"ok": True, "id": dest.stem, "path": str(dest)}
 
-    # -- Published choreographies (#185 item 15) -----------------------------
-
-    @app.get("/api/choreographies/published")
-    def published_choreographies() -> dict:
-        """The choreographies listed in the public murmurent_public index, and
-        whether each is already on this machine. Names and locations only: a
-        choreography describes itself in its own repo, read at install."""
-        from ..commands import choreography_install_cmd as _ci
-        from ..core.repo import repos_root
-        try:
-            rows = _ci._fetch_index(_ci.INDEX_URL, timeout=10.0)
-        except _ci.IndexUnavailable as exc:
-            return {"rows": [], "error": str(exc).split("\n")[0]}
-        root = repos_root()
-        return {"rows": [{"name": n, "url": u, "installed": (root / n).exists(),
-                          "path": str(root / n)} for n, u in rows], "error": ""}
-
-    @app.post("/api/choreographies/install")
-    def install_choreography(body: dict = Body(default_factory=dict)) -> dict:
-        """Install a published choreography by name: copy its repository into
-        the repositories folder and make it murmurent-ready."""
-        from ..commands import choreography_install_cmd as _ci
-        from ..core import adopt as _adopt
-        from ..core import choreography_registry as _cr
-        name = str(body.get("name") or "").strip()
-        if not name:
-            raise HTTPException(status_code=422, detail="name required")
-        try:
-            url = _ci._resolve_name(name, index_url=_ci.INDEX_URL, timeout=10.0)
-            clone = _cr.clone_choreography(url)
-        except (_ci.IndexUnavailable, _cr.ChoreographyError) as exc:
-            raise HTTPException(status_code=409, detail=str(exc).split("\n")[0])
-        try:
-            info = _cr.read_marker(clone)
-        except _cr.ChoreographyError as exc:
-            return {"ok": False, "path": str(clone),
-                    "detail": f"Copied to {clone}, but it does not declare itself a "
-                              f"choreography ({exc}); it was left alone."}
-        missing = _cr.missing_agents(info)
-        try:
-            _adopt.adopt_clone(clone_path=str(clone), agents=info.agents or None)
-            adopted = True
-            note = ""
-        except _adopt.AdoptError as exc:
-            adopted = False
-            note = f" It was not made murmurent-ready ({exc}); run: murmurent repo adopt {clone}"
-        return {"ok": True, "path": str(clone), "title": info.title or info.name,
-                "summary": info.summary, "missing_agents": missing, "adopted": adopted,
-                "detail": f"Installed {info.title or info.name} at {clone}." + note
-                          + (f" It asks for agents this machine does not have: "
-                             f"{', '.join(missing)}." if missing else "")}
-
-    @app.post("/api/choreography/init")
-    def init_choreography_endpoint(
-        body: InitChoreographyBody,
-        user: str = Query("", description="Actor handle; falls back to $MURMURENT_USER."),
-    ) -> dict:
-        """Start a choreography from nothing: repository, readiness, declaration,
-        question, first commit and project request. The CLI twin is
-        ``murmurent choreography init``; both call ``core.choreography_init``."""
-        from ..core import choreography_init as _ci
-
-        actor = _resolve_actor(user)
-        _require_active(actor)
-        plan = _ci.ChoreographyPlan(
-            name=body.name.strip(), title=body.title, summary=body.summary,
-            mode=body.mode,
-            approaches=[a.strip() for a in body.approaches if a.strip()],
-            agents=[a.strip() for a in body.agents if a.strip()]
-                   or list(_ci.DEFAULT_AGENTS),
-            question=body.question, candidate_key=body.candidate_key,
-            criteria=body.criteria, request_project=body.request_project,
-            members=[m.strip() for m in body.members if m.strip()],
-            sensitivity=body.sensitivity,
-        )
-        try:
-            result = _ci.init_choreography(plan, actor=actor)
-        except _ci.InitError as exc:
-            raise HTTPException(status_code=422, detail="; ".join(exc.problems))
-        return result.to_dict()
-
-    @app.post("/api/choreography/{cid}/attach")
+    @app.post("/api/question/{cid}/attach")
     def attach_contribution_endpoint(
         cid: str,
         contribution: str = Query(..., description="Slug of the stated group contribution to attach."),
         user: str = Query("", description="Actor handle; falls back to $MURMURENT_USER."),
     ) -> dict:
-        """Attach (offer) a stated group contribution to a choreography. Rejects a
-        contribution that doesn't join on the choreography's candidate_key."""
-        from ..core import choreography as _ch
+        """Attach (offer) a stated group contribution to a question. Rejects a
+        contribution that doesn't join on the question's candidate_key."""
+        from ..core import question as _q
         from ..core import contribution_spec as _ps
         from ..core import contribution_publish as _pp
 
         actor = _resolve_actor(user)
         _require_active(actor)
-        cdir = _ch.default_choreography_dir()
+        cdir = _q.default_question_dir()
         if cdir is None:
-            raise HTTPException(status_code=404, detail="no choreographies location resolved")
+            raise HTTPException(status_code=404, detail="no questions location resolved")
         path = Path(cdir) / f"{cid}.md"
         if not path.is_file():
-            raise HTTPException(status_code=404, detail=f"choreography not found: {cid}")
-        obj = _ch.Choreography.from_file(path)
+            raise HTTPException(status_code=404, detail=f"question not found: {cid}")
+        obj = _q.Question.from_file(path)
 
         # The contribution must be stated to the group and must join on candidate_key.
         spec_path = _ps.resolve_spec_reference(contribution, _pp.group_contributions_dir())
@@ -7172,7 +7079,7 @@ def create_app() -> FastAPI:
             raise HTTPException(
                 status_code=422,
                 detail=f"contribution candidate_key {ck or '—'} does not join the "
-                       f"choreography's {obj.candidate_key!r} — not combinable.")
+                       f"question's {obj.candidate_key!r} — not combinable.")
 
         added = obj.attach_contribution(contribution)
         if added:
@@ -8608,6 +8515,23 @@ def create_app() -> FastAPI:
         import getpass
         return {"local_user": getpass.getuser()}
 
+    @app.get("/api/harness/map")
+    def get_harness_map() -> dict:
+        """What you can use: the last answer of ``murmurent harness map``
+        (machines, the harnesses on each, their models). Reads the saved
+        answer only, so opening the dashboard never reaches out over ssh."""
+        from ..core import harness_map as _map
+        return {"map": _map.load_saved()}
+
+    @app.post("/api/harness/map/check")
+    def check_harness_map() -> dict:
+        """Ask every machine again (read-only), save and return the answer.
+        Runs only when the person presses the button."""
+        from ..core import harness_map as _map
+        result = _map.build()
+        _map.save(result)
+        return {"map": result.to_dict()}
+
     @app.get("/api/environment/this_machine")
     def environment_this_machine() -> dict[str, str]:
         """Return identifying info for the machine running the dashboard.
@@ -8800,8 +8724,10 @@ def create_app() -> FastAPI:
         # The hi-fi HTML loads its sibling JSX files via relative paths
         # (``<script src="hifi-data.jsx">`` etc.). Serve them at root so the
         # browser's relative resolution finds them without rewriting the HTML.
+        _register_static_alias(app, "hifi-loop.jsx", STATIC_DIR / "hifi-loop.jsx")
         for asset in ("hifi-data.jsx", "hifi-notebook.jsx", "hifi-app.jsx"):
             _register_static_alias(app, asset, STATIC_DIR / asset)
+        _register_static_alias(app, "hifi-queue.jsx", STATIC_DIR / "hifi-queue.jsx")
 
         # The murmurent logo: the murmuration animation (assets/), served for the
         # dashboard header widget (``<iframe src="/murmuration?logo">``) and for
